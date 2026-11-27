@@ -1,10 +1,10 @@
 import jwt from 'jsonwebtoken';
-import db from '../db.js';
+import { queryOne } from '../db.js';
 
 const getJwtSecret = () => {
   const secret = process.env.JWT_SECRET;
   if (!secret) {
-    throw new Error('JWT_SECRET no está configurado en las variables de entorno (.env)');
+    throw new Error('JWT_SECRET no está configurado en las variables de entorno');
   }
   return secret;
 };
@@ -17,7 +17,7 @@ export function signToken(user) {
   );
 }
 
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) {
@@ -25,7 +25,10 @@ export function requireAuth(req, res, next) {
   }
   try {
     const payload = jwt.verify(token, getJwtSecret());
-    const user = db.prepare('SELECT id, name, username, role, specialty, color, work_start, work_end, active FROM users WHERE id = ?').get(payload.id);
+    const user = await queryOne(
+      'SELECT id, name, username, role, specialty, color, work_start, work_end, active FROM users WHERE id = $1',
+      [payload.id]
+    );
     if (!user || !user.active) {
       return res.status(401).json({ error: 'Usuario inactivo o no encontrado.' });
     }

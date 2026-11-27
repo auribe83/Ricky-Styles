@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import db from '../db.js';
+import { queryAll, queryOne, execute } from '../db.js';
 import { requireAuth, requireRoles } from '../middleware/auth.js';
 import { getCurrentBcvRate } from './bcv.js';
 
@@ -14,9 +14,9 @@ const DEFAULT_FISCAL = {
   fiscal_legend: 'Documento digital emitido conforme a la Providencia SNAT/2026/00093 (SENIAT)'
 };
 
-function getFiscalSettings() {
+async function getFiscalSettings() {
   const result = { ...DEFAULT_FISCAL };
-  const rows = db.prepare("SELECT key, value FROM settings WHERE key LIKE 'fiscal_%'").all();
+  const rows = await queryAll("SELECT key, value FROM settings WHERE key LIKE 'fiscal_%'");
   for (const r of rows) {
     result[r.key] = r.value;
   }
@@ -32,7 +32,6 @@ function getVenezuelaDateTimeParts() {
     year: 'numeric'
   }).format(now);
 
-  // Format HH:MM:SS a.m./p.m. as required by SNAT/2026/00093
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Caracas',
     hour: '2-digit',
@@ -48,8 +47,8 @@ function getVenezuelaDateTimeParts() {
   return { date, time };
 }
 
-function nextNumbers() {
-  const last = db.prepare('SELECT id FROM invoices ORDER BY id DESC LIMIT 1').get();
+async function nextNumbers() {
+  const last = await queryOne('SELECT id FROM invoices ORDER BY id DESC LIMIT 1');
   const num = (last ? last.id : 0) + 1;
   return {
     invoiceNumber: String(num).padStart(8, '0'),
@@ -57,62 +56,71 @@ function nextNumbers() {
   };
 }
 
-router.get('/fiscal-settings', requireAuth, (req, res) => {
-  res.json({ fiscal: getFiscalSettings() });
+router.get('/fiscal-settings', requireAuth, async (req, res) => {
+  res.json({ fiscal: await getFiscalSettings() });
 });
 
-router.put('/fiscal-settings', requireAuth, requireRoles('admin'), (req, res) => {
+router.put('/fiscal-settings', requireAuth, requireRoles('admin'), async (req, res) => {
   const allowed = ['fiscal_name', 'fiscal_rif', 'fiscal_address', 'fiscal_phone', 'fiscal_iva_rate', 'fiscal_legend'];
-  const upsert = db.prepare(`
-    INSERT INTO settings (key, value, updated_at)
-    VALUES (?, ?, datetime('now'))
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
-  `);
   for (const key of allowed) {
     if (req.body && req.body[key] !== undefined) {
-      upsert.run(key, String(req.body[key]).trim());
+      await execute(
+        `INSERT INTO settings (key, value, updated_at)
+         VALUES ($1, $2, to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
+         ON CONFLICT(key) DO UPDATE SET
+           value = EXCLUDED.value,
+           updated_at = to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')`,
+        [key, String(req.body[key]).trim()]
+      );
     }
   }
-  res.json({ fiscal: getFiscalSettings() });
+  res.json({ fiscal: await getFiscalSettings() });
 });
 
-router.get('/', requireAuth, requireRoles('admin', 'reception'), (req, res) => {
+router.get('/', requireAuth, requireRoles('admin', 'reception'), async (req, res) => {
   const q = (req.query.q || '').trim();
   const { from, to } = req.query;
   const conditions = [];
   const params = [];
 
   if (q) {
-    const like = `%${q}%`;
-    conditions.push('(i.invoice_number LIKE ? OR i.control_number LIKE ? OR i.client_name LIKE ? OR i.client_doc LIKE ? OR i.client_phone LIKE ?)');
-    params.push(like, like, like, like, like);
+    params.push(`%${q}%`);
+    const p = `$${params.length}`;
+    conditions.push(`(i.invoice_number ILIKE ${p} OR i.control_number ILIKE ${p} OR i.client_name ILIKE ${p} OR i.client_doc ILIKE ${p} OR i.client_phone ILIKE ${p})`);
   }
   if (from) {
-    conditions.push("date(i.created_at, '-4 hours') >= ?");
     params.push(from);
+    conditions.push(`((i.created_at::timestamp - interval '4 hours')::date) >= $${params.length}::date`);
   }
   if (to) {
-    conditions.push("date(i.created_at, '-4 hours') <= ?");
     params.push(to);
+    conditions.push(`((i.created_at::timestamp - interval '4 hours')::date) <= $${params.length}::date`);
   }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-  const rows = db.prepare(`
-    SELECT i.*, u.name AS issued_by_name
-    FROM invoices i
-    LEFT JOIN users u ON u.id = i.issued_by
-    ${where}
-    ORDER BY i.id DESC
-    LIMIT 200
-  `).all(...params);
+  const rows = await queryAll(
+    `SELECT i.*, u.name AS issued_by_name
+     FROM invoices i
+     LEFT JOIN users u ON u.id = i.issued_by
+     ${where}
+     ORDER BY i.id DESC
+     LIMIT 200`,
+    params
+  );
 
-  const svcStmt = db.prepare('SELECT service_id, service_name, price_usd, duration_min FROM appointment_services WHERE appointment_id = ?');
-  const invoices = rows.map((inv) => ({
-    ...inv,
-    services: inv.appointment_id ? svcStmt.all(inv.appointment_id) : []
-  }));
+  const invoices = await Promise.all(
+    rows.map(async (inv) => ({
+      ...inv,
+      services: inv.appointment_id
+        ? await queryAll(
+            'SELECT service_id, service_name, price_usd, duration_min FROM appointment_services WHERE appointment_id = $1',
+            [inv.appointment_id]
+          )
+        : []
+    }))
+  );
 
-  res.json({ invoices, fiscal: getFiscalSettings() });
+  res.json({ invoices, fiscal: await getFiscalSettings() });
 });
 
 router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, res) => {
@@ -130,23 +138,24 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
     return res.status(400).json({ error: 'La Cédula o RIF del cliente es obligatoria según normativa SENIAT.' });
   }
 
-  const existingInv = db.prepare('SELECT * FROM invoices WHERE appointment_id = ?').get(Number(appointment_id));
+  const existingInv = await queryOne('SELECT * FROM invoices WHERE appointment_id = $1', [Number(appointment_id)]);
   if (existingInv) {
     return res.status(409).json({ error: `Esta cita ya tiene la factura N° ${existingInv.invoice_number}.` });
   }
 
-  const appt = db.prepare(`
-    SELECT a.*, c.name AS client_name, c.phone AS client_phone
-    FROM appointments a
-    JOIN clients c ON c.id = a.client_id
-    WHERE a.id = ?
-  `).get(Number(appointment_id));
+  const appt = await queryOne(
+    `SELECT a.*, c.name AS client_name, c.phone AS client_phone
+     FROM appointments a
+     JOIN clients c ON c.id = a.client_id
+     WHERE a.id = $1`,
+    [Number(appointment_id)]
+  );
 
   if (!appt) {
     return res.status(404).json({ error: 'Cita no encontrada.' });
   }
 
-  const fiscal = getFiscalSettings();
+  const fiscal = await getFiscalSettings();
   const ivaRate = Number(fiscal.fiscal_iva_rate ?? 16);
   const bcv = await getCurrentBcvRate();
 
@@ -158,53 +167,59 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
   const ivaVes = Number((ivaUsd * bcv.rate).toFixed(2));
   const totalVes = Number((totalUsd * bcv.rate).toFixed(2));
 
-  const { invoiceNumber, controlNumber } = nextNumbers();
+  const { invoiceNumber, controlNumber } = await nextNumbers();
   const { date: issuedDate, time: issuedTime } = getVenezuelaDateTimeParts();
 
-  const result = db.prepare(`
-    INSERT INTO invoices (
-      invoice_number, control_number, issued_date, issued_time,
-      appointment_id, client_id, client_name, client_doc, client_phone,
-      subtotal_usd, iva_rate, iva_usd, total_usd,
-      bcv_rate, subtotal_ves, iva_ves, total_ves,
-      payment_method, payment_condition, issued_by
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    invoiceNumber,
-    controlNumber,
-    issuedDate,
-    issuedTime,
-    appt.id,
-    appt.client_id,
-    appt.client_name,
-    client_doc.trim().toUpperCase(),
-    appt.client_phone,
-    subtotalUsd,
-    ivaRate,
-    ivaUsd,
-    totalUsd,
-    bcv.rate,
-    subtotalVes,
-    ivaVes,
-    totalVes,
-    payment_method,
-    payment_condition,
-    req.user.id
+  const created = await queryOne(
+    `INSERT INTO invoices (
+       invoice_number, control_number, issued_date, issued_time,
+       appointment_id, client_id, client_name, client_doc, client_phone,
+       subtotal_usd, iva_rate, iva_usd, total_usd,
+       bcv_rate, subtotal_ves, iva_ves, total_ves,
+       payment_method, payment_condition, issued_by
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+     RETURNING *`,
+    [
+      invoiceNumber,
+      controlNumber,
+      issuedDate,
+      issuedTime,
+      appt.id,
+      appt.client_id,
+      appt.client_name,
+      client_doc.trim().toUpperCase(),
+      appt.client_phone,
+      subtotalUsd,
+      ivaRate,
+      ivaUsd,
+      totalUsd,
+      bcv.rate,
+      subtotalVes,
+      ivaVes,
+      totalVes,
+      payment_method,
+      payment_condition,
+      req.user.id
+    ]
   );
 
-  db.prepare(`
-    UPDATE appointments
-    SET status = 'completed', paid = 1, payment_method = ?, bcv_rate = ?, total_ves = ?
-    WHERE id = ?
-  `).run(payment_method, bcv.rate, totalVes, appt.id);
+  await execute(
+    `UPDATE appointments
+     SET status = 'completed', paid = 1, payment_method = $1, bcv_rate = $2, total_ves = $3
+     WHERE id = $4`,
+    [payment_method, bcv.rate, totalVes, appt.id]
+  );
 
-  // Save Cédula/RIF to client profile for future invoices
-  db.prepare("UPDATE clients SET doc_id = ? WHERE id = ? AND (doc_id IS NULL OR doc_id = '')")
-    .run(client_doc.trim().toUpperCase(), appt.client_id);
+  await execute("UPDATE clients SET doc_id = $1 WHERE id = $2 AND (doc_id IS NULL OR doc_id = '')", [
+    client_doc.trim().toUpperCase(),
+    appt.client_id
+  ]);
 
-  const created = db.prepare('SELECT * FROM invoices WHERE id = ?').get(result.lastInsertRowid);
-  const services = db.prepare('SELECT service_id, service_name, price_usd, duration_min FROM appointment_services WHERE appointment_id = ?').all(appt.id);
+  const services = await queryAll(
+    'SELECT service_id, service_name, price_usd, duration_min FROM appointment_services WHERE appointment_id = $1',
+    [appt.id]
+  );
 
   res.status(201).json({ invoice: { ...created, services }, fiscal });
 });

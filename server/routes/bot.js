@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import db from '../db.js';
+import { queryAll, queryOne, execute } from '../db.js';
 import { getCurrentBcvRate } from './bcv.js';
 
 const router = Router();
@@ -16,23 +16,21 @@ function minutesToTime(totalMin) {
 }
 
 router.get('/init', async (req, res) => {
-  const stylists = db.prepare(
-    "SELECT id, name, specialty, color FROM users WHERE role = 'stylist' AND active = 1 ORDER BY name ASC"
-  ).all();
-  const services = db.prepare(
-    'SELECT id, name, category, price_usd, duration_min FROM services WHERE active = 1 ORDER BY category ASC, name ASC'
-  ).all();
-  const bcv = await getCurrentBcvRate();
+  const [stylists, services, bcv] = await Promise.all([
+    queryAll("SELECT id, name, specialty, color FROM users WHERE role = 'stylist' AND active = 1 ORDER BY name ASC"),
+    queryAll('SELECT id, name, category, price_usd, duration_min FROM services WHERE active = 1 ORDER BY category ASC, name ASC'),
+    getCurrentBcvRate()
+  ]);
   res.json({ stylists, services, bcv });
 });
 
-router.post('/check-client', (req, res) => {
+router.post('/check-client', async (req, res) => {
   const phone = (req.body?.phone || '').trim();
   if (!phone) {
     return res.status(400).json({ error: 'Ingresa tu número de teléfono.' });
   }
   const normalized = phone.replace(/\D/g, '');
-  const clients = db.prepare('SELECT id, name, phone FROM clients').all();
+  const clients = await queryAll('SELECT id, name, phone FROM clients');
   const match = clients.find((c) => c.phone.replace(/\D/g, '') === normalized || c.phone.trim() === phone);
 
   if (match) {
@@ -41,17 +39,18 @@ router.post('/check-client', (req, res) => {
   res.json({ found: false });
 });
 
-router.post('/available-slots', (req, res) => {
+router.post('/available-slots', async (req, res) => {
   const { stylist_id, date, duration_min = 30 } = req.body || {};
   if (!stylist_id || !date) {
     return res.status(400).json({ error: 'Falta peluquero o fecha.' });
   }
 
-  const existing = db.prepare(`
-    SELECT start_time, end_time
-    FROM appointments
-    WHERE stylist_id = ? AND date = ? AND status != 'cancelled'
-  `).all(Number(stylist_id), date);
+  const existing = await queryAll(
+    `SELECT start_time, end_time
+     FROM appointments
+     WHERE stylist_id = $1 AND date = $2 AND status != 'cancelled'`,
+    [Number(stylist_id), date]
+  );
 
   const slots = [];
   for (let start = 9 * 60; start < 20 * 60; start += 30) {
@@ -83,16 +82,20 @@ router.post('/book', async (req, res) => {
     if (!client_name || !client_phone) {
       return res.status(400).json({ error: 'Necesitamos tu nombre y teléfono para registrarte.' });
     }
-    const clientRes = db.prepare(`
-      INSERT INTO clients (name, phone, notes)
-      VALUES (?, ?, 'Registrado automáticamente por el Bot Asistente')
-    `).run(client_name.trim(), client_phone.trim());
-    finalClientId = Number(clientRes.lastInsertRowid);
+    const clientRes = await queryOne(
+      `INSERT INTO clients (name, phone, notes)
+       VALUES ($1, $2, 'Registrado automáticamente por el Bot Asistente')
+       RETURNING id`,
+      [client_name.trim(), client_phone.trim()]
+    );
+    finalClientId = Number(clientRes.id);
     registeredNewClient = true;
   }
 
-  const placeholders = service_ids.map(() => '?').join(',');
-  const selectedServices = db.prepare(`SELECT * FROM services WHERE id IN (${placeholders}) AND active = 1`).all(...service_ids);
+  const selectedServices = await queryAll(
+    'SELECT * FROM services WHERE id = ANY($1::int[]) AND active = 1',
+    [service_ids.map(Number)]
+  );
   if (selectedServices.length === 0) {
     return res.status(400).json({ error: 'Servicios no válidos.' });
   }
@@ -101,11 +104,12 @@ router.post('/book', async (req, res) => {
   const totalUsd = selectedServices.reduce((s, item) => s + Number(item.price_usd), 0);
   const end_time = minutesToTime(timeToMinutes(start_time) + totalDuration);
 
-  const conflict = db.prepare(`
-    SELECT id FROM appointments
-    WHERE stylist_id = ? AND date = ? AND status != 'cancelled'
-      AND (start_time < ? AND end_time > ?)
-  `).get(Number(stylist_id), date, end_time, start_time);
+  const conflict = await queryOne(
+    `SELECT id FROM appointments
+     WHERE stylist_id = $1 AND date = $2 AND status != 'cancelled'
+       AND (start_time < $3 AND end_time > $4)`,
+    [Number(stylist_id), date, end_time, start_time]
+  );
 
   if (conflict) {
     return res.status(409).json({ error: 'Ese horario acaba de ocuparse. Por favor elige otro.' });
@@ -114,22 +118,24 @@ router.post('/book', async (req, res) => {
   const bcv = await getCurrentBcvRate();
   const totalVes = Number((totalUsd * bcv.rate).toFixed(2));
 
-  const apptRes = db.prepare(`
-    INSERT INTO appointments (client_id, stylist_id, date, start_time, end_time, status, total_usd, bcv_rate, total_ves, booking_source, notes)
-    VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, 'Bot Asistente', 'Agendada por el cliente vía Bot')
-  `).run(finalClientId, Number(stylist_id), date, start_time, end_time, Number(totalUsd.toFixed(2)), bcv.rate, totalVes);
+  const apptRes = await queryOne(
+    `INSERT INTO appointments (client_id, stylist_id, date, start_time, end_time, status, total_usd, bcv_rate, total_ves, booking_source, notes)
+     VALUES ($1, $2, $3, $4, $5, 'confirmed', $6, $7, $8, 'Bot Asistente', 'Agendada por el cliente vía Bot')
+     RETURNING id`,
+    [finalClientId, Number(stylist_id), date, start_time, end_time, Number(totalUsd.toFixed(2)), bcv.rate, totalVes]
+  );
 
-  const apptId = Number(apptRes.lastInsertRowid);
-  const insertSvc = db.prepare(`
-    INSERT INTO appointment_services (appointment_id, service_id, service_name, price_usd, duration_min)
-    VALUES (?, ?, ?, ?, ?)
-  `);
+  const apptId = Number(apptRes.id);
   for (const svc of selectedServices) {
-    insertSvc.run(apptId, svc.id, svc.name, svc.price_usd, svc.duration_min);
+    await execute(
+      `INSERT INTO appointment_services (appointment_id, service_id, service_name, price_usd, duration_min)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [apptId, svc.id, svc.name, svc.price_usd, svc.duration_min]
+    );
   }
 
-  const stylist = db.prepare('SELECT name FROM users WHERE id = ?').get(Number(stylist_id));
-  const client = db.prepare('SELECT id, name, phone FROM clients WHERE id = ?').get(finalClientId);
+  const stylist = await queryOne('SELECT name FROM users WHERE id = $1', [Number(stylist_id)]);
+  const client = await queryOne('SELECT id, name, phone FROM clients WHERE id = $1', [finalClientId]);
 
   res.status(201).json({
     registeredNewClient,

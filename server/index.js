@@ -17,6 +17,7 @@ import callsRoutes from './routes/calls.js';
 import backupRoutes from './routes/backup.js';
 import botRoutes from './routes/bot.js';
 
+dotenv.config({ path: '.env.local' });
 dotenv.config();
 
 const app = express();
@@ -41,18 +42,22 @@ app.use('/api/calls', callsRoutes);
 app.use('/api/backup', backupRoutes);
 app.use('/api/bot', botRoutes);
 
-// Serve built frontend in production
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const distDir = path.resolve(__dirname, '../client/dist');
-if (fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
-  app.get('*', (req, res) => {
-    if (!req.path.startsWith('/api')) {
-      res.sendFile(path.join(distDir, 'index.html'));
-    }
+// Serve built frontend in local production
+if (!process.env.VERCEL) {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const distDir = path.resolve(__dirname, '../client/dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (req, res) => {
+      if (!req.path.startsWith('/api')) {
+        res.sendFile(path.join(distDir, 'index.html'));
+      }
+    });
+  }
+
+  app.listen(PORT, HOST, () => {
+    console.log(`Ricky Styles servidor activo en http://localhost:${PORT} (red local: http://${HOST}:${PORT})`);
   });
 }
 
-app.listen(PORT, HOST, () => {
-  console.log(`Ricky Styles servidor activo en http://localhost:${PORT} (red local: http://${HOST}:${PORT})`);
-});
+export default app;
