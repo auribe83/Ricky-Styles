@@ -89,12 +89,6 @@ export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDat
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value)}
           />
-          {(user.role === 'admin' || user.role === 'reception') && (
-            <button className="btn btn-primary" onClick={onOpenNewModal}>
-              <Plus size={16} />
-              Agendar Cita
-            </button>
-          )}
         </div>
       </div>
 

@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { Plus, RefreshCw, DollarSign, Menu } from 'lucide-react';
+import { RefreshCw, DollarSign, Menu } from 'lucide-react';
 
 export default function Navbar({
   user,
   bcvInfo,
   onRefreshBcv,
   onUpdateManualBcv,
-  onNewAppointment,
   onOpenMobileMenu
 }) {
   const [editingBcv, setEditingBcv] = useState(false);
@@ -69,13 +68,6 @@ export default function Navbar({
               </button>
             )}
           </div>
-
-          {(user.role === 'admin' || user.role === 'reception') && (
-            <button className="btn btn-primary btn-sm" onClick={onNewAppointment}>
-              <Plus size={15} />
-              Nueva Cita
-            </button>
-          )}
         </div>
       </div>
 

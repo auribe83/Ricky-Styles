@@ -121,7 +121,6 @@ export default function App() {
           bcvInfo={bcvInfo}
           onRefreshBcv={() => loadBcv(true)}
           onUpdateManualBcv={handleUpdateManualBcv}
-          onNewAppointment={() => openNewAppt(null)}
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
