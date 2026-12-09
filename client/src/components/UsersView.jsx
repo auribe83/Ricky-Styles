@@ -93,35 +93,61 @@ export default function UsersView() {
         </button>
       </div>
 
-      <div className="grid-cards">
-        {users.map((u) => (
-          <div key={u.id} className="apple-card hoverable" style={{ opacity: u.active ? 1 : 0.55 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <span className="badge" style={{
-                background: u.role === 'admin' ? 'rgba(29,29,31,0.1)' : u.role === 'reception' ? 'rgba(52,199,89,0.14)' : 'rgba(0,113,227,0.12)',
-                color: u.role === 'admin' ? '#1d1d1f' : u.role === 'reception' ? '#1b8a39' : '#005bb5'
-              }}>
-                {ROLE_LABELS[u.role]}
-              </span>
-              <span style={{ width: 11, height: 11, borderRadius: '50%', background: u.color || '#0071E3' }} />
-            </div>
-
-            <div style={{ fontWeight: 600, fontSize: 15 }}>{u.name}</div>
-            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 4 }}>@{u.username}</div>
-            {u.specialty && (
-              <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 10 }}>{u.specialty}</div>
-            )}
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTop: '1px solid var(--border)' }}>
-              <span style={{ fontSize: 12, fontWeight: 600, color: u.active ? 'var(--green)' : 'var(--red)' }}>
-                {u.active ? 'Activo' : 'Inactivo'}
-              </span>
-              <button className="btn btn-secondary btn-sm" onClick={() => openEdit(u)}>
-                Editar
-              </button>
-            </div>
-          </div>
-        ))}
+      <div className="apple-card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="apple-table-wrap">
+          <table className="apple-table" style={{ fontSize: 13.5 }}>
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Usuario</th>
+                <th>Rol</th>
+                <th>Especialidad</th>
+                <th style={{ textAlign: 'center' }}>Estado</th>
+                <th style={{ textAlign: 'right' }}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.length === 0 ? (
+                <tr>
+                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
+                    No hay usuarios registrados.
+                  </td>
+                </tr>
+              ) : (
+                users.map((u) => (
+                  <tr key={u.id} style={{ opacity: u.active ? 1 : 0.6 }}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 600, color: 'var(--text-primary)' }}>
+                        <span style={{ width: 10, height: 10, borderRadius: '50%', background: u.color || '#0071E3', flexShrink: 0 }} />
+                        <span>{u.name}</span>
+                      </div>
+                    </td>
+                    <td style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>@{u.username}</td>
+                    <td>
+                      <span className="badge" style={{
+                        background: u.role === 'admin' ? 'rgba(29,29,31,0.1)' : u.role === 'reception' ? 'rgba(52,199,89,0.14)' : 'rgba(0,113,227,0.12)',
+                        color: u.role === 'admin' ? '#1d1d1f' : u.role === 'reception' ? '#1b8a39' : '#005bb5'
+                      }}>
+                        {ROLE_LABELS[u.role]}
+                      </span>
+                    </td>
+                    <td style={{ color: 'var(--text-secondary)' }}>{u.specialty || '—'}</td>
+                    <td style={{ textAlign: 'center' }}>
+                      <span style={{ fontSize: 12.5, fontWeight: 600, color: u.active ? 'var(--green)' : 'var(--red)' }}>
+                        {u.active ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <button className="btn btn-secondary btn-sm" onClick={() => openEdit(u)}>
+                        Editar
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {showModal && (
