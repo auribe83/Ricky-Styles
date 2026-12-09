@@ -78,7 +78,7 @@ button, input, select, textarea {
   top: 0;
   left: 0;
   bottom: 0;
-  width: 248px;
+  width: 220px;
   z-index: 40;
   display: flex;
   flex-direction: column;
@@ -168,7 +168,7 @@ button, input, select, textarea {
 
 .app-main {
   flex: 1;
-  margin-left: 248px;
+  margin-left: 220px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -186,9 +186,8 @@ button, input, select, textarea {
 }
 
 .topbar-inner {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 10px 24px;
+  width: 100%;
+  padding: 10px 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -346,9 +345,8 @@ button, input, select, textarea {
 
 /* Container & Cards */
 .page-container {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 28px 24px 64px;
+  width: 100%;
+  padding: 28px 32px 64px;
 }
 
 .page-header {
