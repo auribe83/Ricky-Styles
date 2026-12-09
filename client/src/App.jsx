@@ -3,6 +3,7 @@ import { Bot } from 'lucide-react';
 import { apiFetch, getToken, setToken, getVenezuelaToday } from './api';
 import LoginView from './components/LoginView';
 import Navbar from './components/Navbar';
+import Sidebar from './components/Sidebar';
 import AgendaView from './components/AgendaView';
 import AppointmentsView from './components/AppointmentsView';
 import CallsView from './components/CallsView';
@@ -25,6 +26,7 @@ export default function App() {
   const [prefillClient, setPrefillClient] = useState(null);
   const [editingAppointment, setEditingAppointment] = useState(null);
   const [showBot, setShowBot] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   const loadBcv = useCallback(async (force = false) => {
@@ -62,6 +64,7 @@ export default function App() {
   function handleLogout() {
     setToken(null);
     setUser(null);
+    setMobileMenuOpen(false);
   }
 
   async function handleUpdateManualBcv(rate) {
@@ -102,19 +105,27 @@ export default function App() {
   }
 
   return (
-    <div>
-      <Navbar
+    <div className="app-shell">
+      <Sidebar
         user={user}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        bcvInfo={bcvInfo}
-        onRefreshBcv={() => loadBcv(true)}
-        onUpdateManualBcv={handleUpdateManualBcv}
-        onNewAppointment={() => openNewAppt(null)}
         onLogout={handleLogout}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <main className="page-container">
+      <div className="app-main">
+        <Navbar
+          user={user}
+          bcvInfo={bcvInfo}
+          onRefreshBcv={() => loadBcv(true)}
+          onUpdateManualBcv={handleUpdateManualBcv}
+          onNewAppointment={() => openNewAppt(null)}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+        />
+
+        <main className="page-container">
         {activeTab === 'agenda' && (
           <AgendaView
             user={user}
@@ -164,7 +175,8 @@ export default function App() {
         {activeTab === 'backup' && user.role === 'admin' && (
           <BackupView />
         )}
-      </main>
+        </main>
+      </div>
 
       {/* Floating Bot Assistant button */}
       <button

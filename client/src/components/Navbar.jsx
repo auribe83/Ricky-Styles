@@ -1,34 +1,16 @@
 import React, { useState } from 'react';
-import {
-  Scissors, Calendar, CalendarCheck, Users, Sparkles, BarChart3, UserCog,
-  Receipt, PhoneCall, HardDriveDownload, Plus, RefreshCw, LogOut, DollarSign
-} from 'lucide-react';
-import { ROLE_LABELS } from '../api';
+import { Plus, RefreshCw, DollarSign, Menu } from 'lucide-react';
 
 export default function Navbar({
   user,
-  activeTab,
-  setActiveTab,
   bcvInfo,
   onRefreshBcv,
   onUpdateManualBcv,
   onNewAppointment,
-  onLogout
+  onOpenMobileMenu
 }) {
   const [editingBcv, setEditingBcv] = useState(false);
   const [manualRate, setManualRate] = useState('');
-
-  const tabs = [
-    { id: 'agenda', label: 'Agenda', icon: Calendar, roles: ['admin', 'reception', 'stylist'] },
-    { id: 'appointments', label: 'Citas', icon: CalendarCheck, roles: ['admin', 'reception', 'stylist'] },
-    { id: 'calls', label: 'Llamadas', icon: PhoneCall, roles: ['admin', 'reception'] },
-    { id: 'clients', label: 'Clientes', icon: Users, roles: ['admin', 'reception'] },
-    { id: 'invoices', label: 'Facturación', icon: Receipt, roles: ['admin', 'reception'] },
-    { id: 'services', label: 'Servicios', icon: Sparkles, roles: ['admin', 'reception', 'stylist'] },
-    { id: 'consolidation', label: 'Consolidación', icon: BarChart3, roles: ['admin'] },
-    { id: 'users', label: 'Equipo', icon: UserCog, roles: ['admin'] },
-    { id: 'backup', label: 'Respaldo', icon: HardDriveDownload, roles: ['admin'] }
-  ].filter((t) => t.roles.includes(user.role));
 
   function handleSaveManual(e) {
     e.preventDefault();
@@ -39,37 +21,21 @@ export default function Navbar({
   }
 
   return (
-    <header className="apple-nav">
-      <div className="nav-inner">
-        <div className="brand">
-          <div className="brand-mark">
-            <Scissors size={18} />
-          </div>
-          <div>
-            <div>Ricky Styles</div>
-            <div style={{ fontSize: 11, fontWeight: 500, color: 'var(--text-secondary)', marginTop: -2 }}>
-              {user.name} • {ROLE_LABELS[user.role]}
-            </div>
-          </div>
+    <header className="apple-topbar">
+      <div className="topbar-inner">
+        <div className="topbar-left">
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={onOpenMobileMenu}
+            aria-label="Abrir menú"
+          >
+            <Menu size={20} />
+          </button>
+          <span className="topbar-mobile-title">Ricky Styles</span>
         </div>
 
-        <nav className="segmented" aria-label="Secciones">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                className={`segmented-btn ${activeTab === tab.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                <Icon size={15} />
-                {tab.label}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="topbar-actions">
           <div className="bcv-pill" title={bcvInfo?.source || 'Tasa BCV'}>
             <DollarSign size={14} />
             <span>BCV: Bs. {Number(bcvInfo?.rate || 0).toFixed(2)}</span>
@@ -110,10 +76,6 @@ export default function Navbar({
               Nueva Cita
             </button>
           )}
-
-          <button className="btn btn-secondary btn-sm" onClick={onLogout} title="Cerrar sesión">
-            <LogOut size={15} />
-          </button>
         </div>
       </div>
 
