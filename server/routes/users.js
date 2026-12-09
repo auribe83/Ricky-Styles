@@ -16,17 +16,17 @@ router.get('/stylists', requireAuth, async (req, res) => {
 // Admin: list all users
 router.get('/', requireAuth, requireRoles('admin'), async (req, res) => {
   const users = await queryAll(
-    'SELECT id, name, username, role, specialty, color, work_start, work_end, active, created_at FROM users ORDER BY role ASC, name ASC'
+    'SELECT id, name, username, phone, doc_id, role, specialty, color, work_start, work_end, active, created_at FROM users ORDER BY role ASC, name ASC'
   );
   res.json({ users });
 });
 
 // Admin: create user
 router.post('/', requireAuth, requireRoles('admin'), async (req, res) => {
-  const { name, username, password, role, specialty = '', color = '#0071E3', work_start = '09:00', work_end = '20:00' } = req.body || {};
+  const { name, username, phone, doc_id, password, role, specialty = '', color = '#0071E3', work_start = '09:00', work_end = '20:00' } = req.body || {};
 
-  if (!name || !username || !password || !role) {
-    return res.status(400).json({ error: 'Nombre, usuario, contraseña y perfil son obligatorios.' });
+  if (!name?.trim() || !username?.trim() || !phone?.trim() || !doc_id?.trim() || !password || !role) {
+    return res.status(400).json({ error: 'Nombre, usuario, teléfono, cédula/RIF, contraseña y perfil son obligatorios.' });
   }
   if (!['admin', 'reception', 'stylist'].includes(role)) {
     return res.status(400).json({ error: 'Perfil inválido.' });
@@ -40,10 +40,10 @@ router.post('/', requireAuth, requireRoles('admin'), async (req, res) => {
 
   const hash = bcrypt.hashSync(password, 10);
   const created = await queryOne(
-    `INSERT INTO users (name, username, password_hash, role, specialty, color, work_start, work_end)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-     RETURNING id, name, username, role, specialty, color, work_start, work_end, active, created_at`,
-    [name.trim(), cleanUsername, hash, role, specialty.trim(), color, work_start, work_end]
+    `INSERT INTO users (name, username, phone, doc_id, password_hash, role, specialty, color, work_start, work_end)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     RETURNING id, name, username, phone, doc_id, role, specialty, color, work_start, work_end, active, created_at`,
+    [name.trim(), cleanUsername, phone.trim(), doc_id.trim(), hash, role, specialty.trim(), color, work_start, work_end]
   );
 
   res.status(201).json({ user: created });
@@ -59,6 +59,9 @@ router.put('/:id', requireAuth, requireRoles('admin'), async (req, res) => {
 
   const {
     name = existing.name,
+    username = existing.username,
+    phone = existing.phone,
+    doc_id = existing.doc_id,
     role = existing.role,
     specialty = existing.specialty,
     color = existing.color,
@@ -68,8 +71,20 @@ router.put('/:id', requireAuth, requireRoles('admin'), async (req, res) => {
     password
   } = req.body || {};
 
+  if (!name?.trim() || !username?.trim() || !phone?.trim() || !doc_id?.trim()) {
+    return res.status(400).json({ error: 'Nombre, usuario, teléfono y cédula/RIF son obligatorios.' });
+  }
+
   if (!['admin', 'reception', 'stylist'].includes(role)) {
     return res.status(400).json({ error: 'Perfil inválido.' });
+  }
+
+  const cleanUsername = username.trim().toLowerCase();
+  if (cleanUsername !== existing.username) {
+    const duplicate = await queryOne('SELECT id FROM users WHERE username = $1 AND id != $2', [cleanUsername, id]);
+    if (duplicate) {
+      return res.status(409).json({ error: 'Ese nombre de usuario ya está en uso.' });
+    }
   }
 
   // Prevent disabling the last active admin
@@ -87,17 +102,17 @@ router.put('/:id', requireAuth, requireRoles('admin'), async (req, res) => {
   if (password && password.trim().length > 0) {
     const hash = bcrypt.hashSync(password, 10);
     updated = await queryOne(
-      `UPDATE users SET name = $1, role = $2, specialty = $3, color = $4, work_start = $5, work_end = $6, active = $7, password_hash = $8
-       WHERE id = $9
-       RETURNING id, name, username, role, specialty, color, work_start, work_end, active, created_at`,
-      [name.trim(), role, specialty.trim(), color, work_start, work_end, Number(active) ? 1 : 0, hash, id]
+      `UPDATE users SET name = $1, username = $2, phone = $3, doc_id = $4, role = $5, specialty = $6, color = $7, work_start = $8, work_end = $9, active = $10, password_hash = $11
+       WHERE id = $12
+       RETURNING id, name, username, phone, doc_id, role, specialty, color, work_start, work_end, active, created_at`,
+      [name.trim(), cleanUsername, phone.trim(), doc_id.trim(), role, specialty.trim(), color, work_start, work_end, Number(active) ? 1 : 0, hash, id]
     );
   } else {
     updated = await queryOne(
-      `UPDATE users SET name = $1, role = $2, specialty = $3, color = $4, work_start = $5, work_end = $6, active = $7
-       WHERE id = $8
-       RETURNING id, name, username, role, specialty, color, work_start, work_end, active, created_at`,
-      [name.trim(), role, specialty.trim(), color, work_start, work_end, Number(active) ? 1 : 0, id]
+      `UPDATE users SET name = $1, username = $2, phone = $3, doc_id = $4, role = $5, specialty = $6, color = $7, work_start = $8, work_end = $9, active = $10
+       WHERE id = $11
+       RETURNING id, name, username, phone, doc_id, role, specialty, color, work_start, work_end, active, created_at`,
+      [name.trim(), cleanUsername, phone.trim(), doc_id.trim(), role, specialty.trim(), color, work_start, work_end, Number(active) ? 1 : 0, id]
     );
   }
 

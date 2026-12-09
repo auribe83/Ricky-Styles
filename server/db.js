@@ -25,6 +25,8 @@ export async function ensureSchema() {
           id SERIAL PRIMARY KEY,
           name TEXT NOT NULL,
           username TEXT NOT NULL UNIQUE,
+          phone TEXT DEFAULT '',
+          doc_id TEXT DEFAULT '',
           password_hash TEXT NOT NULL,
           role TEXT NOT NULL CHECK(role IN ('admin', 'reception', 'stylist')),
           specialty TEXT DEFAULT '',
@@ -35,6 +37,9 @@ export async function ensureSchema() {
           created_at TEXT NOT NULL DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
         );
 
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT '';
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS doc_id TEXT DEFAULT '';
+
         CREATE TABLE IF NOT EXISTS services (
           id SERIAL PRIMARY KEY,
           name TEXT NOT NULL,
@@ -44,6 +49,9 @@ export async function ensureSchema() {
           active INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
         );
+
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT '';
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS doc_id TEXT DEFAULT '';
 
         CREATE TABLE IF NOT EXISTS clients (
           id SERIAL PRIMARY KEY,

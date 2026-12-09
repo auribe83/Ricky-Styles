@@ -11,6 +11,8 @@ export default function UsersView() {
   const [form, setForm] = useState({
     name: '',
     username: '',
+    phone: '',
+    doc_id: '',
     password: '',
     role: 'stylist',
     specialty: '',
@@ -33,6 +35,8 @@ export default function UsersView() {
     setForm({
       name: '',
       username: '',
+      phone: '',
+      doc_id: '',
       password: '',
       role: 'stylist',
       specialty: '',
@@ -48,6 +52,8 @@ export default function UsersView() {
     setForm({
       name: u.name,
       username: u.username,
+      phone: u.phone || '',
+      doc_id: u.doc_id || '',
       password: '',
       role: u.role,
       specialty: u.specialty || '',
@@ -100,6 +106,8 @@ export default function UsersView() {
               <tr>
                 <th>Nombre</th>
                 <th>Usuario</th>
+                <th>Teléfono</th>
+                <th>Cédula / RIF</th>
                 <th>Rol</th>
                 <th>Especialidad</th>
                 <th style={{ textAlign: 'center' }}>Estado</th>
@@ -109,7 +117,7 @@ export default function UsersView() {
             <tbody>
               {users.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
                     No hay usuarios registrados.
                   </td>
                 </tr>
@@ -123,6 +131,12 @@ export default function UsersView() {
                       </div>
                     </td>
                     <td style={{ color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>@{u.username}</td>
+                    <td style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                      {u.phone || '—'}
+                    </td>
+                    <td style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                      {u.doc_id || '—'}
+                    </td>
                     <td>
                       <span className="badge" style={{
                         background: u.role === 'admin' ? 'rgba(29,29,31,0.1)' : u.role === 'reception' ? 'rgba(52,199,89,0.14)' : 'rgba(0,113,227,0.12)',
@@ -163,12 +177,21 @@ export default function UsersView() {
                 <input className="apple-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
               </div>
 
-              {!editing && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
-                  <label className="field-label">Nombre de usuario (para iniciar sesión) *</label>
-                  <input className="apple-input" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
+                  <label className="field-label">Teléfono *</label>
+                  <input className="apple-input" placeholder="0414-0000000" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required />
                 </div>
-              )}
+                <div>
+                  <label className="field-label">Cédula / RIF *</label>
+                  <input className="apple-input" placeholder="V-12345678" value={form.doc_id} onChange={(e) => setForm({ ...form, doc_id: e.target.value })} required />
+                </div>
+              </div>
+
+              <div>
+                <label className="field-label">Usuario (para iniciar sesión) *</label>
+                <input className="apple-input" placeholder="Ej. andres" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} required />
+              </div>
 
               <div>
                 <label className="field-label">{editing ? 'Nueva contraseña (dejar vacío para mantener)' : 'Contraseña *'}</label>
