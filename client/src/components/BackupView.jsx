@@ -76,16 +76,16 @@ export default function BackupView() {
 
       <div className="grid-cards">
         <div className="apple-card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-            <Database size={22} color="var(--accent)" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+            <Database size={18} color="var(--accent)" />
             <div>
-              <div style={{ fontWeight: 700, fontSize: 18 }}>Estado de la Base de Datos</div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{info?.fileName || 'ricky_styles.db'}</div>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>Estado de la Base de Datos</div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{info?.fileName || 'ricky_styles.db'}</div>
             </div>
           </div>
 
           {info && (
-            <div style={{ display: 'grid', gap: 6, fontSize: 14, background: 'var(--bg-page)', padding: 14, borderRadius: 14 }}>
+            <div style={{ display: 'grid', gap: 4, fontSize: 12.5, background: 'var(--bg-page)', padding: '10px 12px', borderRadius: 10, fontVariantNumeric: 'tabular-nums' }}>
               <div><strong>Tamaño:</strong> {(info.sizeBytes / 1024).toFixed(1)} KB</div>
               <div><strong>Clientes registrados:</strong> {info.counts?.clients}</div>
               <div><strong>Citas guardadas:</strong> {info.counts?.appointments}</div>
@@ -95,28 +95,28 @@ export default function BackupView() {
           )}
         </div>
 
-        <div className="apple-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 16 }}>
+        <div className="apple-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
           <div>
-            <h3 style={{ margin: '0 0 8px', fontSize: 18 }}>Descargar Respaldo</h3>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 600 }}>Descargar Respaldo</h3>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
               Guarda una copia exacta de toda la base de datos en tu computadora, pendrive o nube.
             </p>
           </div>
-          <button className="btn btn-primary" onClick={handleDownload}>
-            <HardDriveDownload size={17} />
-            Descargar Copia de Seguridad (.db)
+          <button className="btn btn-primary btn-sm" style={{ alignSelf: 'flex-start' }} onClick={handleDownload}>
+            <HardDriveDownload size={15} />
+            Descargar Copia (.db)
           </button>
         </div>
 
-        <div className="apple-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 16 }}>
+        <div className="apple-card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
           <div>
-            <h3 style={{ margin: '0 0 8px', fontSize: 18 }}>Restaurar Respaldo</h3>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 15, fontWeight: 600 }}>Restaurar Respaldo</h3>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
               Si cambias de equipo o necesitas recuperar datos, selecciona un archivo <code>.db</code> guardado anteriormente.
             </p>
           </div>
-          <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
-            <Upload size={17} />
+          <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', alignSelf: 'flex-start' }}>
+            <Upload size={15} />
             {uploading ? 'Restaurando...' : 'Seleccionar archivo .db'}
             <input type="file" accept=".db" hidden onChange={handleRestore} disabled={uploading} />
           </label>

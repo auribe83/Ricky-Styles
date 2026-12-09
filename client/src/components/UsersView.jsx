@@ -96,24 +96,24 @@ export default function UsersView() {
       <div className="grid-cards">
         {users.map((u) => (
           <div key={u.id} className="apple-card hoverable" style={{ opacity: u.active ? 1 : 0.55 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <span className="badge" style={{
                 background: u.role === 'admin' ? 'rgba(29,29,31,0.1)' : u.role === 'reception' ? 'rgba(52,199,89,0.14)' : 'rgba(0,113,227,0.12)',
                 color: u.role === 'admin' ? '#1d1d1f' : u.role === 'reception' ? '#1b8a39' : '#005bb5'
               }}>
                 {ROLE_LABELS[u.role]}
               </span>
-              <span style={{ width: 14, height: 14, borderRadius: '50%', background: u.color || '#0071E3' }} />
+              <span style={{ width: 11, height: 11, borderRadius: '50%', background: u.color || '#0071E3' }} />
             </div>
 
-            <div style={{ fontWeight: 700, fontSize: 18 }}>{u.name}</div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>Usuario: @{u.username}</div>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>{u.name}</div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 4 }}>@{u.username}</div>
             {u.specialty && (
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>{u.specialty}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 10 }}>{u.specialty}</div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-              <span style={{ fontSize: 12.5, fontWeight: 600, color: u.active ? 'var(--green)' : 'var(--red)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+              <span style={{ fontSize: 12, fontWeight: 600, color: u.active ? 'var(--green)' : 'var(--red)' }}>
                 {u.active ? 'Activo' : 'Inactivo'}
               </span>
               <button className="btn btn-secondary btn-sm" onClick={() => openEdit(u)}>

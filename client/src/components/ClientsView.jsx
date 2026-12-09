@@ -119,43 +119,66 @@ export default function ClientsView() {
         </div>
       )}
 
-      <div className="grid-cards">
-        {clients.map((c) => (
-          <div key={c.id} className="apple-card hoverable" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }} onClick={() => openClientDetail(c.id)}>
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                <div style={{ fontWeight: 700, fontSize: 17 }}>{c.name}</div>
-                <span className="badge" style={{ background: 'rgba(0,113,227,0.08)', color: 'var(--accent)' }}>
-                  {c.total_visits || 0} visitas
-                </span>
-              </div>
-              <div style={{ display: 'grid', gap: 5, fontSize: 13.5, color: 'var(--text-secondary)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <Phone size={14} /> {c.phone} {c.doc_id ? `• ${c.doc_id}` : ''}
-                </div>
-                {c.email && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                    <Mail size={14} /> {c.email}
-                  </div>
-                )}
-                {c.notes && (
-                  <div style={{ marginTop: 6, padding: '8px 10px', borderRadius: 10, background: 'var(--bg-page)', fontSize: 12.5 }}>
-                    {c.notes}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={(e) => openEdit(c, e)}>
-                <Pencil size={13} /> Editar
-              </button>
-              <button type="button" className="btn btn-danger btn-sm" onClick={(e) => handleDeleteClient(c, e)}>
-                <Trash2 size={13} /> Eliminar
-              </button>
-            </div>
-          </div>
-        ))}
+      <div className="apple-card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="apple-table-wrap">
+          <table className="apple-table" style={{ fontSize: 13.5 }}>
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Teléfono</th>
+                <th>Cédula / RIF</th>
+                <th>Correo</th>
+                <th>Notas / Preferencias</th>
+                <th style={{ textAlign: 'center' }}>Visitas</th>
+                <th style={{ textAlign: 'right' }}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {clients.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
+                    No se encontraron clientes registrados.
+                  </td>
+                </tr>
+              ) : (
+                clients.map((c) => (
+                  <tr
+                    key={c.id}
+                    onClick={() => openClientDetail(c.id)}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{c.name}</td>
+                    <td style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                      {c.phone || '—'}
+                    </td>
+                    <td style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                      {c.doc_id || '—'}
+                    </td>
+                    <td style={{ color: 'var(--text-secondary)' }}>{c.email || '—'}</td>
+                    <td style={{ color: 'var(--text-secondary)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={c.notes || ''}>
+                      {c.notes || '—'}
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      <span className="badge" style={{ background: 'rgba(0,113,227,0.08)', color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>
+                        {c.total_visits || 0}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={(e) => openEdit(c, e)}>
+                          <Pencil size={13} /> Editar
+                        </button>
+                        <button type="button" className="btn btn-danger btn-sm" onClick={(e) => handleDeleteClient(c, e)}>
+                          <Trash2 size={13} /> Eliminar
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {showModal && (

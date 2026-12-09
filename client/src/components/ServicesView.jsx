@@ -89,12 +89,12 @@ export default function ServicesView({ user, bcvRate }) {
               </span>
             </div>
 
-            <div style={{ fontWeight: 700, fontSize: 18, marginBottom: 10 }}>{svc.name}</div>
+            <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 8 }}>{svc.name}</div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
               <div>
-                <div style={{ fontSize: 22, fontWeight: 700 }}>{formatUsd(svc.price_usd)}</div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>
+                <div style={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{formatUsd(svc.price_usd)}</div>
+                <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--accent)', fontVariantNumeric: 'tabular-nums' }}>
                   {formatVes(svc.price_usd, bcvRate)}
                 </div>
               </div>
