@@ -13,15 +13,15 @@ router.get('/', requireAuth, async (req, res) => {
 });
 
 router.post('/', requireAuth, requireRoles('admin'), async (req, res) => {
-  const { name, category = 'General', price_usd, duration_min = 30 } = req.body || {};
+  const { name, category = 'General', price_usd, duration_min = 30, image_url = '' } = req.body || {};
   if (!name || Number(price_usd) <= 0) {
     return res.status(400).json({ error: 'Nombre y precio en dólares válido son obligatorios.' });
   }
   const service = await queryOne(
-    `INSERT INTO services (name, category, price_usd, duration_min)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO services (name, category, price_usd, duration_min, image_url)
+     VALUES ($1, $2, $3, $4, $5)
      RETURNING *`,
-    [name.trim(), category.trim(), Number(price_usd), Number(duration_min) || 30]
+    [name.trim(), category.trim(), Number(price_usd), Number(duration_min) || 30, String(image_url || '').trim()]
   );
   res.status(201).json({ service });
 });
@@ -38,14 +38,15 @@ router.put('/:id', requireAuth, requireRoles('admin'), async (req, res) => {
     category = existing.category,
     price_usd = existing.price_usd,
     duration_min = existing.duration_min,
+    image_url = existing.image_url || '',
     active = existing.active
   } = req.body || {};
 
   const updated = await queryOne(
-    `UPDATE services SET name = $1, category = $2, price_usd = $3, duration_min = $4, active = $5
-     WHERE id = $6
+    `UPDATE services SET name = $1, category = $2, price_usd = $3, duration_min = $4, image_url = $5, active = $6
+     WHERE id = $7
      RETURNING *`,
-    [name.trim(), category.trim(), Number(price_usd), Number(duration_min), Number(active) ? 1 : 0, id]
+    [name.trim(), category.trim(), Number(price_usd), Number(duration_min), String(image_url || '').trim(), Number(active) ? 1 : 0, id]
   );
 
   res.json({ service: updated });

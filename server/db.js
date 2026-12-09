@@ -46,9 +46,12 @@ export async function ensureSchema() {
           category TEXT NOT NULL DEFAULT 'General',
           price_usd DOUBLE PRECISION NOT NULL,
           duration_min INTEGER NOT NULL DEFAULT 30,
+          image_url TEXT DEFAULT '',
           active INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
         );
+
+        ALTER TABLE services ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT '';
 
         ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT DEFAULT '';
         ALTER TABLE users ADD COLUMN IF NOT EXISTS doc_id TEXT DEFAULT '';
