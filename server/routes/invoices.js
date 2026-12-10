@@ -161,10 +161,15 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
 
   const subtotalUsd = Number(appt.total_usd || 0);
   const ivaUsd = Number(((subtotalUsd * ivaRate) / 100).toFixed(2));
-  const totalUsd = Number((subtotalUsd + ivaUsd).toFixed(2));
+  const preIgtfUsd = subtotalUsd + ivaUsd;
+  const isForeignCurrency = payment_method === 'Efectivo $' || payment_method === 'Zelle / Transferencia';
+  const igtfRate = isForeignCurrency ? 3 : 0;
+  const igtfUsd = igtfRate > 0 ? Number(((preIgtfUsd * igtfRate) / 100).toFixed(2)) : 0;
+  const totalUsd = Number((preIgtfUsd + igtfUsd).toFixed(2));
 
   const subtotalVes = Number((subtotalUsd * bcv.rate).toFixed(2));
   const ivaVes = Number((ivaUsd * bcv.rate).toFixed(2));
+  const igtfVes = Number((igtfUsd * bcv.rate).toFixed(2));
   const totalVes = Number((totalUsd * bcv.rate).toFixed(2));
 
   const { invoiceNumber, controlNumber } = await nextNumbers();
@@ -174,11 +179,11 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
     `INSERT INTO invoices (
        invoice_number, control_number, issued_date, issued_time,
        appointment_id, client_id, client_name, client_doc, client_phone,
-       subtotal_usd, iva_rate, iva_usd, total_usd,
-       bcv_rate, subtotal_ves, iva_ves, total_ves,
+       subtotal_usd, iva_rate, iva_usd, igtf_rate, igtf_usd, total_usd,
+       bcv_rate, subtotal_ves, iva_ves, igtf_ves, total_ves,
        payment_method, payment_condition, issued_by
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
      RETURNING *`,
     [
       invoiceNumber,
@@ -193,10 +198,13 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
       subtotalUsd,
       ivaRate,
       ivaUsd,
+      igtfRate,
+      igtfUsd,
       totalUsd,
       bcv.rate,
       subtotalVes,
       ivaVes,
+      igtfVes,
       totalVes,
       payment_method,
       payment_condition,

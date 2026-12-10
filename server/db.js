@@ -115,16 +115,23 @@ export async function ensureSchema() {
           subtotal_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
           iva_rate DOUBLE PRECISION NOT NULL DEFAULT 16,
           iva_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
+          igtf_rate DOUBLE PRECISION NOT NULL DEFAULT 0,
+          igtf_usd DOUBLE PRECISION NOT NULL DEFAULT 0,
           total_usd DOUBLE PRECISION NOT NULL,
           bcv_rate DOUBLE PRECISION NOT NULL,
           subtotal_ves DOUBLE PRECISION NOT NULL DEFAULT 0,
           iva_ves DOUBLE PRECISION NOT NULL DEFAULT 0,
+          igtf_ves DOUBLE PRECISION NOT NULL DEFAULT 0,
           total_ves DOUBLE PRECISION NOT NULL,
           payment_method TEXT NOT NULL,
           payment_condition TEXT NOT NULL DEFAULT 'Contado',
           issued_by INTEGER REFERENCES users(id),
           created_at TEXT NOT NULL DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
         );
+
+        ALTER TABLE invoices ADD COLUMN IF NOT EXISTS igtf_rate DOUBLE PRECISION NOT NULL DEFAULT 0;
+        ALTER TABLE invoices ADD COLUMN IF NOT EXISTS igtf_usd DOUBLE PRECISION NOT NULL DEFAULT 0;
+        ALTER TABLE invoices ADD COLUMN IF NOT EXISTS igtf_ves DOUBLE PRECISION NOT NULL DEFAULT 0;
 
         CREATE TABLE IF NOT EXISTS calls (
           id SERIAL PRIMARY KEY,

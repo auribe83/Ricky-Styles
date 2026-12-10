@@ -3,6 +3,7 @@ import { Receipt, Plus, Printer, Search, X, Settings } from 'lucide-react';
 import { apiFetch, formatUsd, formatVesDirect, formatTime12h } from '../api';
 
 const PAYMENT_METHODS = ['Efectivo $', 'Efectivo Bs.', 'Pago Móvil', 'Punto de Venta', 'Zelle / Transferencia'];
+const isForeignCurrency = (method) => method === 'Efectivo $' || method === 'Zelle / Transferencia';
 
 export default function InvoicesView({ user, bcvRate }) {
   const [invoices, setInvoices] = useState([]);
@@ -144,6 +145,7 @@ export default function InvoicesView({ user, bcvRate }) {
                     <td>{inv.client_doc || '—'}</td>
                     <td style={{ fontSize: 12.5 }}>
                       {formatUsd(inv.subtotal_usd || inv.total_usd)} + IVA ({inv.iva_rate ?? 16}%)
+                      {Number(inv.igtf_usd) > 0 && ` + IGTF (${inv.igtf_rate ?? 3}%)`}
                     </td>
                     <td><strong>{formatUsd(inv.total_usd)}</strong></td>
                     <td style={{ color: 'var(--accent)', fontWeight: 600 }}>{formatVesDirect(inv.total_ves)}</td>
@@ -211,7 +213,41 @@ export default function InvoicesView({ user, bcvRate }) {
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600 }}>
                 Tasa BCV: Bs. {Number(bcvRate || 0).toFixed(2)} • IVA configurado: {fiscal.fiscal_iva_rate ?? 16}%
+                {isForeignCurrency(paymentMethod) && ' • IGTF: 3% (Divisas)'}
               </div>
+              {(() => {
+                const appt = pendingAppointments.find((a) => String(a.id) === selectedApptId);
+                if (!appt) return null;
+                const base = Number(appt.total_usd || 0);
+                const ivaRate = Number(fiscal.fiscal_iva_rate ?? 16);
+                const iva = Number(((base * ivaRate) / 100).toFixed(2));
+                const preIgtf = base + iva;
+                const igtf = isForeignCurrency(paymentMethod) ? Number(((preIgtf * 3) / 100).toFixed(2)) : 0;
+                const total = Number((preIgtf + igtf).toFixed(2));
+                const totalBs = Number((total * Number(bcvRate || 0)).toFixed(2));
+                return (
+                  <div style={{ background: 'var(--bg-page)', padding: '10px 12px', borderRadius: 12, fontSize: 12.5, display: 'grid', gap: 4, fontVariantNumeric: 'tabular-nums' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>Base Imponible:</span>
+                      <span>{formatUsd(base)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span>IVA ({ivaRate}%):</span>
+                      <span>{formatUsd(iva)}</span>
+                    </div>
+                    {igtf > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--orange)', fontWeight: 600 }}>
+                        <span>IGTF (3% pago en divisas):</span>
+                        <span>{formatUsd(igtf)}</span>
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, paddingTop: 4, borderTop: '1px dashed var(--border)' }}>
+                      <span>Total a cobrar:</span>
+                      <span>{formatUsd(total)} ({formatVesDirect(totalBs)})</span>
+                    </div>
+                  </div>
+                );
+              })()}
               {error && <div style={{ color: 'var(--red)', fontSize: 13 }}>{error}</div>}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowNew(false)}>Cancelar</button>
@@ -336,6 +372,12 @@ export default function InvoicesView({ user, bcvRate }) {
                 <span>IVA ({previewInvoice.iva_rate ?? 16}%):</span>
                 <span>{formatUsd(previewInvoice.iva_usd)} / {formatVesDirect(previewInvoice.iva_ves)}</span>
               </div>
+              {Number(previewInvoice.igtf_usd) > 0 && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>IGTF ({previewInvoice.igtf_rate ?? 3}%):</span>
+                  <span>{formatUsd(previewInvoice.igtf_usd)} / {formatVesDirect(previewInvoice.igtf_ves)}</span>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 15, paddingTop: 4, borderTop: '1px dashed var(--border)' }}>
                 <span>TOTAL A PAGAR:</span>
                 <span>{formatUsd(previewInvoice.total_usd)}</span>
