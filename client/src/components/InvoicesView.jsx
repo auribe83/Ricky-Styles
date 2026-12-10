@@ -1,15 +1,22 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Receipt, Plus, Printer, Search, X, Settings } from 'lucide-react';
+import { Receipt, Plus, Printer, Search, X, Settings, CheckCircle2, Ban } from 'lucide-react';
 import { apiFetch, formatUsd, formatVesDirect, formatTime12h } from '../api';
 
 const PAYMENT_METHODS = ['Efectivo $', 'Efectivo Bs.', 'Pago Móvil', 'Punto de Venta', 'Zelle / Transferencia'];
 const isForeignCurrency = (method) => method === 'Efectivo $' || method === 'Zelle / Transferencia';
+
+const INVOICE_STATUS_META = {
+  paid: { label: 'Pagada', badgeClass: 'badge-completed' },
+  pending: { label: 'Pendiente', badgeClass: 'badge-pending' },
+  cancelled: { label: 'Anulada', badgeClass: 'badge-cancelled' }
+};
 
 export default function InvoicesView({ user, bcvRate }) {
   const [invoices, setInvoices] = useState([]);
   const [fiscal, setFiscal] = useState({});
   const [pendingAppointments, setPendingAppointments] = useState([]);
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [showNew, setShowNew] = useState(false);
   const [showFiscal, setShowFiscal] = useState(false);
   const [fiscalForm, setFiscalForm] = useState({});
@@ -17,23 +24,29 @@ export default function InvoicesView({ user, bcvRate }) {
   const [clientDoc, setClientDoc] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Pago Móvil');
   const [paymentCondition, setPaymentCondition] = useState('Contado');
+  const [invoiceStatus, setInvoiceStatus] = useState('paid');
   const [previewInvoice, setPreviewInvoice] = useState(null);
   const [error, setError] = useState('');
 
   const loadData = useCallback(async () => {
+    const statusParam = statusFilter !== 'all' ? `&status=${statusFilter}` : '';
     const [invRes, apptRes] = await Promise.all([
-      apiFetch(`/api/invoices?q=${encodeURIComponent(query)}`),
+      apiFetch(`/api/invoices?q=${encodeURIComponent(query)}${statusParam}`),
       apiFetch('/api/appointments')
     ]);
     setInvoices(invRes.invoices || []);
     setFiscal(invRes.fiscal || {});
     setFiscalForm(invRes.fiscal || {});
-    const invoicedIds = new Set((invRes.invoices || []).map((i) => i.appointment_id));
+    const invoicedIds = new Set(
+      (invRes.invoices || [])
+        .filter((i) => (i.status || 'paid') !== 'cancelled')
+        .map((i) => i.appointment_id)
+    );
     const billable = (apptRes.appointments || []).filter(
       (a) => a.status !== 'cancelled' && !invoicedIds.has(a.id)
     );
     setPendingAppointments(billable);
-  }, [query]);
+  }, [query, statusFilter]);
 
   useEffect(() => {
     const t = setTimeout(loadData, 180);
@@ -50,16 +63,39 @@ export default function InvoicesView({ user, bcvRate }) {
           appointment_id: Number(selectedApptId),
           client_doc: clientDoc,
           payment_method: paymentMethod,
-          payment_condition: paymentCondition
+          payment_condition: paymentCondition,
+          status: invoiceStatus
         })
       });
       setShowNew(false);
       setSelectedApptId('');
       setClientDoc('');
+      setPaymentCondition('Contado');
+      setInvoiceStatus('paid');
       setPreviewInvoice(res.invoice);
       loadData();
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function handleChangeStatus(inv, nextStatus) {
+    if (nextStatus === 'cancelled') {
+      if (!window.confirm(`¿Seguro que deseas anular la factura N° ${inv.invoice_number}? Esta acción la marcará como ANULADA.`)) {
+        return;
+      }
+    }
+    try {
+      const res = await apiFetch(`/api/invoices/${inv.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: nextStatus })
+      });
+      if (previewInvoice?.id === inv.id) {
+        setPreviewInvoice({ ...previewInvoice, status: res.invoice.status });
+      }
+      loadData();
+    } catch (err) {
+      alert(err.message);
     }
   }
 
@@ -96,8 +132,8 @@ export default function InvoicesView({ user, bcvRate }) {
         </div>
       </div>
 
-      <div className="apple-card" style={{ marginBottom: 20, padding: 14 }}>
-        <div style={{ position: 'relative' }}>
+      <div className="apple-card" style={{ marginBottom: 20, padding: 14, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ position: 'relative', flex: '1 1 260px' }}>
           <Search size={16} style={{ position: 'absolute', left: 14, top: 13, color: 'var(--text-tertiary)' }} />
           <input
             className="apple-input"
@@ -107,55 +143,85 @@ export default function InvoicesView({ user, bcvRate }) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
+        <select
+          className="apple-select"
+          style={{ width: 'auto', minWidth: 170 }}
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+        >
+          <option value="all">Todos los estatus</option>
+          <option value="paid">Pagadas</option>
+          <option value="pending">Pendientes</option>
+          <option value="cancelled">Anuladas</option>
+        </select>
       </div>
 
-      <div className="apple-card">
+      <div className="apple-card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="apple-table-wrap">
-          <table className="apple-table">
+          <table className="apple-table" style={{ fontSize: 13.5 }}>
             <thead>
               <tr>
                 <th>N° Factura / Control</th>
                 <th>Emisión</th>
                 <th>Cliente</th>
                 <th>Cédula / RIF</th>
-                <th>Base + IVA</th>
+                <th>Base + Impuestos</th>
                 <th>Total $</th>
                 <th>Total Bs.</th>
-                <th>Factura</th>
+                <th>Estatus</th>
+                <th style={{ textAlign: 'right' }}>Acciones</th>
               </tr>
             </thead>
             <tbody>
               {invoices.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 28, color: 'var(--text-tertiary)' }}>No hay facturas emitidas aún.</td></tr>
+                <tr><td colSpan={9} style={{ textAlign: 'center', padding: 28, color: 'var(--text-tertiary)' }}>No hay facturas emitidas con estos filtros.</td></tr>
               ) : (
-                invoices.map((inv) => (
-                  <tr key={inv.id}>
-                    <td>
-                      <strong>{inv.invoice_number}</strong>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Ctrl: {inv.control_number || '—'}</div>
-                    </td>
-                    <td style={{ fontSize: 12.5 }}>
-                      <div>{inv.issued_date || '—'}</div>
-                      <div style={{ color: 'var(--text-secondary)' }}>{inv.issued_time || ''}</div>
-                    </td>
-                    <td>
-                      <div>{inv.client_name}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{inv.payment_condition || 'Contado'} • {inv.payment_method}</div>
-                    </td>
-                    <td>{inv.client_doc || '—'}</td>
-                    <td style={{ fontSize: 12.5 }}>
-                      {formatUsd(inv.subtotal_usd || inv.total_usd)} + IVA ({inv.iva_rate ?? 16}%)
-                      {Number(inv.igtf_usd) > 0 && ` + IGTF (${inv.igtf_rate ?? 3}%)`}
-                    </td>
-                    <td><strong>{formatUsd(inv.total_usd)}</strong></td>
-                    <td style={{ color: 'var(--accent)', fontWeight: 600 }}>{formatVesDirect(inv.total_ves)}</td>
-                    <td>
-                      <button className="btn btn-secondary btn-sm" onClick={() => setPreviewInvoice(inv)}>
-                        <Printer size={14} /> Ver / Imprimir
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                invoices.map((inv) => {
+                  const st = INVOICE_STATUS_META[inv.status || 'paid'] || INVOICE_STATUS_META.paid;
+                  return (
+                    <tr key={inv.id} style={{ opacity: inv.status === 'cancelled' ? 0.65 : 1 }}>
+                      <td>
+                        <strong>{inv.invoice_number}</strong>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Ctrl: {inv.control_number || '—'}</div>
+                      </td>
+                      <td style={{ fontSize: 12.5 }}>
+                        <div>{inv.issued_date || '—'}</div>
+                        <div style={{ color: 'var(--text-secondary)' }}>{inv.issued_time || ''}</div>
+                      </td>
+                      <td>
+                        <div>{inv.client_name}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{inv.payment_condition || 'Contado'} • {inv.payment_method}</div>
+                      </td>
+                      <td>{inv.client_doc || '—'}</td>
+                      <td style={{ fontSize: 12.5 }}>
+                        {formatUsd(inv.subtotal_usd || inv.total_usd)} + IVA ({inv.iva_rate ?? 16}%)
+                        {Number(inv.igtf_usd) > 0 && ` + IGTF (${inv.igtf_rate ?? 3}%)`}
+                      </td>
+                      <td style={{ fontVariantNumeric: 'tabular-nums' }}><strong>{formatUsd(inv.total_usd)}</strong></td>
+                      <td style={{ color: 'var(--accent)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formatVesDirect(inv.total_ves)}</td>
+                      <td>
+                        <span className={`badge ${st.badgeClass}`}>{st.label}</span>
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: 6 }}>
+                          {inv.status === 'pending' && (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => handleChangeStatus(inv, 'paid')}
+                              title="Confirmar pago de esta factura"
+                            >
+                              <CheckCircle2 size={13} /> Pagada
+                            </button>
+                          )}
+                          <button className="btn btn-secondary btn-sm" onClick={() => setPreviewInvoice(inv)}>
+                            <Printer size={14} /> Ver / Imprimir
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -199,7 +265,15 @@ export default function InvoicesView({ user, bcvRate }) {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   <label className="field-label">Condición de pago</label>
-                  <select className="apple-select" value={paymentCondition} onChange={(e) => setPaymentCondition(e.target.value)}>
+                  <select
+                    className="apple-select"
+                    value={paymentCondition}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPaymentCondition(val);
+                      setInvoiceStatus(val === 'Crédito' ? 'pending' : 'paid');
+                    }}
+                  >
                     <option value="Contado">Contado</option>
                     <option value="Crédito">Crédito</option>
                   </select>
@@ -210,6 +284,13 @@ export default function InvoicesView({ user, bcvRate }) {
                     {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
                   </select>
                 </div>
+              </div>
+              <div>
+                <label className="field-label">Estatus de la factura</label>
+                <select className="apple-select" value={invoiceStatus} onChange={(e) => setInvoiceStatus(e.target.value)}>
+                  <option value="paid">Pagada (pago recibido / verificado)</option>
+                  <option value="pending">Pendiente (por cobrar / por confirmar)</option>
+                </select>
               </div>
               <div style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600 }}>
                 Tasa BCV: Bs. {Number(bcvRate || 0).toFixed(2)} • IVA configurado: {fiscal.fiscal_iva_rate ?? 16}%
@@ -328,8 +409,29 @@ export default function InvoicesView({ user, bcvRate }) {
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
                   Hora: {previewInvoice.issued_time}
                 </div>
+                <div style={{ marginTop: 4 }}>
+                  <span className={`badge ${(INVOICE_STATUS_META[previewInvoice.status || 'paid'] || INVOICE_STATUS_META.paid).badgeClass}`}>
+                    {(INVOICE_STATUS_META[previewInvoice.status || 'paid'] || INVOICE_STATUS_META.paid).label}
+                  </span>
+                </div>
               </div>
             </div>
+
+            {previewInvoice.status === 'cancelled' && (
+              <div style={{
+                marginBottom: 12,
+                padding: '8px 12px',
+                borderRadius: 10,
+                background: 'rgba(255,59,48,0.1)',
+                color: 'var(--red)',
+                fontWeight: 700,
+                fontSize: 13,
+                textAlign: 'center',
+                letterSpacing: '0.04em'
+              }}>
+                DOCUMENTO ANULADO
+              </div>
+            )}
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 13, marginBottom: 14, background: 'var(--bg-page)', padding: 10, borderRadius: 10 }}>
               <div><strong>Adquirente:</strong> {previewInvoice.client_name}</div>
@@ -392,11 +494,25 @@ export default function InvoicesView({ user, bcvRate }) {
               {fiscal.fiscal_legend || 'Documento digital emitido conforme a la Providencia SNAT/2026/00093 (SENIAT)'}
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 16 }}>
-              <button className="btn btn-secondary" onClick={() => setPreviewInvoice(null)}>Cerrar</button>
-              <button className="btn btn-primary" onClick={() => window.print()}>
-                <Printer size={15} /> Imprimir / PDF
-              </button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {previewInvoice.status === 'pending' && (
+                  <button className="btn btn-primary btn-sm" onClick={() => handleChangeStatus(previewInvoice, 'paid')}>
+                    <CheckCircle2 size={14} /> Marcar Pagada
+                  </button>
+                )}
+                {user?.role === 'admin' && previewInvoice.status !== 'cancelled' && (
+                  <button className="btn btn-danger btn-sm" onClick={() => handleChangeStatus(previewInvoice, 'cancelled')}>
+                    <Ban size={14} /> Anular Factura
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
+                <button className="btn btn-secondary" onClick={() => setPreviewInvoice(null)}>Cerrar</button>
+                <button className="btn btn-primary" onClick={() => window.print()}>
+                  <Printer size={15} /> Imprimir / PDF
+                </button>
+              </div>
             </div>
           </div>
         </div>

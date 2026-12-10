@@ -125,6 +125,7 @@ export async function ensureSchema() {
           total_ves DOUBLE PRECISION NOT NULL,
           payment_method TEXT NOT NULL,
           payment_condition TEXT NOT NULL DEFAULT 'Contado',
+          status TEXT NOT NULL DEFAULT 'paid',
           issued_by INTEGER REFERENCES users(id),
           created_at TEXT NOT NULL DEFAULT (to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
         );
@@ -132,6 +133,7 @@ export async function ensureSchema() {
         ALTER TABLE invoices ADD COLUMN IF NOT EXISTS igtf_rate DOUBLE PRECISION NOT NULL DEFAULT 0;
         ALTER TABLE invoices ADD COLUMN IF NOT EXISTS igtf_usd DOUBLE PRECISION NOT NULL DEFAULT 0;
         ALTER TABLE invoices ADD COLUMN IF NOT EXISTS igtf_ves DOUBLE PRECISION NOT NULL DEFAULT 0;
+        ALTER TABLE invoices ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'paid';
 
         CREATE TABLE IF NOT EXISTS calls (
           id SERIAL PRIMARY KEY,

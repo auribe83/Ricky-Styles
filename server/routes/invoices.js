@@ -79,7 +79,7 @@ router.put('/fiscal-settings', requireAuth, requireRoles('admin'), async (req, r
 
 router.get('/', requireAuth, requireRoles('admin', 'reception'), async (req, res) => {
   const q = (req.query.q || '').trim();
-  const { from, to } = req.query;
+  const { from, to, status } = req.query;
   const conditions = [];
   const params = [];
 
@@ -87,6 +87,10 @@ router.get('/', requireAuth, requireRoles('admin', 'reception'), async (req, res
     params.push(`%${q}%`);
     const p = `$${params.length}`;
     conditions.push(`(i.invoice_number ILIKE ${p} OR i.control_number ILIKE ${p} OR i.client_name ILIKE ${p} OR i.client_doc ILIKE ${p} OR i.client_phone ILIKE ${p})`);
+  }
+  if (status && ['paid', 'pending', 'cancelled'].includes(status)) {
+    params.push(status);
+    conditions.push(`COALESCE(i.status, 'paid') = $${params.length}`);
   }
   if (from) {
     params.push(from);
@@ -128,7 +132,8 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
     appointment_id,
     client_doc = '',
     payment_method = 'Pago Móvil',
-    payment_condition = 'Contado'
+    payment_condition = 'Contado',
+    status: requestedStatus
   } = req.body || {};
 
   if (!appointment_id) {
@@ -138,7 +143,14 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
     return res.status(400).json({ error: 'La Cédula o RIF del cliente es obligatoria según normativa SENIAT.' });
   }
 
-  const existingInv = await queryOne('SELECT * FROM invoices WHERE appointment_id = $1', [Number(appointment_id)]);
+  const invoiceStatus = ['paid', 'pending'].includes(requestedStatus)
+    ? requestedStatus
+    : (payment_condition === 'Crédito' ? 'pending' : 'paid');
+
+  const existingInv = await queryOne(
+    "SELECT * FROM invoices WHERE appointment_id = $1 AND COALESCE(status, 'paid') != 'cancelled'",
+    [Number(appointment_id)]
+  );
   if (existingInv) {
     return res.status(409).json({ error: `Esta cita ya tiene la factura N° ${existingInv.invoice_number}.` });
   }
@@ -181,9 +193,9 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
        appointment_id, client_id, client_name, client_doc, client_phone,
        subtotal_usd, iva_rate, iva_usd, igtf_rate, igtf_usd, total_usd,
        bcv_rate, subtotal_ves, iva_ves, igtf_ves, total_ves,
-       payment_method, payment_condition, issued_by
+       payment_method, payment_condition, status, issued_by
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
      RETURNING *`,
     [
       invoiceNumber,
@@ -208,16 +220,26 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
       totalVes,
       payment_method,
       payment_condition,
+      invoiceStatus,
       req.user.id
     ]
   );
 
-  await execute(
-    `UPDATE appointments
-     SET status = 'completed', paid = 1, payment_method = $1, bcv_rate = $2, total_ves = $3
-     WHERE id = $4`,
-    [payment_method, bcv.rate, totalVes, appt.id]
-  );
+  if (invoiceStatus === 'paid') {
+    await execute(
+      `UPDATE appointments
+       SET status = 'completed', paid = 1, payment_method = $1, bcv_rate = $2, total_ves = $3
+       WHERE id = $4`,
+      [payment_method, bcv.rate, totalVes, appt.id]
+    );
+  } else {
+    await execute(
+      `UPDATE appointments
+       SET paid = 0, payment_method = $1, bcv_rate = $2, total_ves = $3
+       WHERE id = $4`,
+      [payment_method, bcv.rate, totalVes, appt.id]
+    );
+  }
 
   await execute("UPDATE clients SET doc_id = $1 WHERE id = $2 AND (doc_id IS NULL OR doc_id = '')", [
     client_doc.trim().toUpperCase(),
@@ -230,6 +252,44 @@ router.post('/', requireAuth, requireRoles('admin', 'reception'), async (req, re
   );
 
   res.status(201).json({ invoice: { ...created, services }, fiscal });
+});
+
+router.patch('/:id/status', requireAuth, requireRoles('admin', 'reception'), async (req, res) => {
+  const id = Number(req.params.id);
+  const { status } = req.body || {};
+
+  if (!['paid', 'pending', 'cancelled'].includes(status)) {
+    return res.status(400).json({ error: 'Estatus inválido. Usa paid, pending o cancelled.' });
+  }
+  if (status === 'cancelled' && req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'Solo un Administrador puede anular facturas.' });
+  }
+
+  const existing = await queryOne('SELECT * FROM invoices WHERE id = $1', [id]);
+  if (!existing) {
+    return res.status(404).json({ error: 'Factura no encontrada.' });
+  }
+
+  const updated = await queryOne(
+    'UPDATE invoices SET status = $1 WHERE id = $2 RETURNING *',
+    [status, id]
+  );
+
+  if (existing.appointment_id) {
+    if (status === 'paid') {
+      await execute(
+        "UPDATE appointments SET status = 'completed', paid = 1 WHERE id = $1",
+        [existing.appointment_id]
+      );
+    } else {
+      await execute(
+        'UPDATE appointments SET paid = 0 WHERE id = $1',
+        [existing.appointment_id]
+      );
+    }
+  }
+
+  res.json({ invoice: updated });
 });
 
 export default router;
