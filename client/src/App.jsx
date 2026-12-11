@@ -25,6 +25,7 @@ export default function App() {
   const [showNewAppt, setShowNewAppt] = useState(false);
   const [prefillClient, setPrefillClient] = useState(null);
   const [editingAppointment, setEditingAppointment] = useState(null);
+  const [invoicePrefillAppt, setInvoicePrefillAppt] = useState(null);
   const [showBot, setShowBot] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
@@ -133,6 +134,10 @@ export default function App() {
             setSelectedDate={setSelectedDate}
             onOpenNewModal={() => openNewAppt(null)}
             onEditAppointment={openEditAppt}
+            onGoToInvoice={(appt) => {
+              setInvoicePrefillAppt(appt);
+              setActiveTab('invoices');
+            }}
             refreshTrigger={refreshTrigger}
           />
         )}
@@ -143,6 +148,10 @@ export default function App() {
             bcvRate={bcvInfo.rate}
             onOpenNewModal={() => openNewAppt(null)}
             onEditAppointment={openEditAppt}
+            onGoToInvoice={(appt) => {
+              setInvoicePrefillAppt(appt);
+              setActiveTab('invoices');
+            }}
             refreshTrigger={refreshTrigger}
           />
         )}
@@ -156,7 +165,12 @@ export default function App() {
         )}
 
         {activeTab === 'invoices' && (user.role === 'admin' || user.role === 'reception') && (
-          <InvoicesView user={user} bcvRate={bcvInfo.rate} />
+          <InvoicesView
+            user={user}
+            bcvRate={bcvInfo.rate}
+            prefillAppointment={invoicePrefillAppt}
+            onClearPrefill={() => setInvoicePrefillAppt(null)}
+          />
         )}
 
         {activeTab === 'services' && (

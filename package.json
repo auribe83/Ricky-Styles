@@ -1,6 +1,6 @@
 {
   "name": "ricky-styles-app",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "Aplicación de gestión para la peluquería Ricky Styles",
   "type": "module",
   "scripts": {

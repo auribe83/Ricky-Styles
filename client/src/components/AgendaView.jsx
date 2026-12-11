@@ -1,36 +1,27 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Clock, CheckCircle2, Play, XCircle, Receipt, Zap, Plus, MessageSquare, Pencil } from 'lucide-react';
-import { apiFetch, formatUsd, formatVes, formatVesDirect, formatTime12h, STATUS_LABELS } from '../api';
-import InvoicePreviewModal, { PAYMENT_METHODS, isForeignCurrency } from './InvoicePreviewModal';
+import { apiFetch, formatUsd, formatVes, formatTime12h, STATUS_LABELS } from '../api';
+import { PAYMENT_METHODS } from './InvoicePreviewModal';
 
-export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDate, onOpenNewModal, onEditAppointment, refreshTrigger }) {
+export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDate, onOpenNewModal, onEditAppointment, onGoToInvoice, refreshTrigger }) {
   const [appointments, setAppointments] = useState([]);
   const [stylists, setStylists] = useState([]);
-  const [fiscal, setFiscal] = useState({});
   const [loading, setLoading] = useState(true);
-  const [checkoutAppt, setCheckoutAppt] = useState(null);
-  const [checkoutMode, setCheckoutMode] = useState('invoice');
-  const [clientDoc, setClientDoc] = useState('');
+  const [quickPayAppt, setQuickPayAppt] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState('Pago Móvil');
-  const [paymentCondition, setPaymentCondition] = useState('Contado');
-  const [invoiceStatus, setInvoiceStatus] = useState('paid');
-  const [checkoutError, setCheckoutError] = useState('');
-  const [submittingCheckout, setSubmittingCheckout] = useState(false);
-  const [previewInvoice, setPreviewInvoice] = useState(null);
+  const [submittingQuickPay, setSubmittingQuickPay] = useState(false);
   const [stylistNoteDraft, setStylistNoteDraft] = useState('');
   const [noteAppt, setNoteAppt] = useState(null);
 
   const loadAgenda = useCallback(async () => {
     setLoading(true);
     try {
-      const [apptRes, stRes, fiscalRes] = await Promise.all([
+      const [apptRes, stRes] = await Promise.all([
         apiFetch(`/api/appointments?date=${selectedDate}`),
-        apiFetch('/api/users/stylists'),
-        apiFetch('/api/invoices/fiscal-settings').catch(() => ({ fiscal: {} }))
+        apiFetch('/api/users/stylists')
       ]);
       setAppointments(apptRes.appointments || []);
       setStylists(stRes.stylists || []);
-      setFiscal(fiscalRes.fiscal || {});
     } finally {
       setLoading(false);
     }
@@ -48,52 +39,28 @@ export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDat
     loadAgenda();
   }
 
-  function openCheckout(appt) {
-    setCheckoutAppt(appt);
-    setCheckoutMode('invoice');
-    setClientDoc(appt.client_doc || '');
+  function openQuickPay(appt) {
+    setQuickPayAppt(appt);
     setPaymentMethod('Pago Móvil');
-    setPaymentCondition('Contado');
-    setInvoiceStatus('paid');
-    setCheckoutError('');
   }
 
-  async function handleCheckout(e) {
+  async function handleQuickPay(e) {
     e.preventDefault();
-    if (!checkoutAppt || submittingCheckout) return;
-    setCheckoutError('');
-    setSubmittingCheckout(true);
+    if (!quickPayAppt || submittingQuickPay) return;
+    setSubmittingQuickPay(true);
     try {
-      if (checkoutMode === 'quick') {
-        await apiFetch(`/api/appointments/${checkoutAppt.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            status: 'completed',
-            paid: 1,
-            payment_method: paymentMethod
-          })
-        });
-        setCheckoutAppt(null);
-        loadAgenda();
-      } else {
-        const res = await apiFetch('/api/invoices', {
-          method: 'POST',
-          body: JSON.stringify({
-            appointment_id: checkoutAppt.id,
-            client_doc: clientDoc,
-            payment_method: paymentMethod,
-            payment_condition: paymentCondition,
-            status: invoiceStatus
-          })
-        });
-        setCheckoutAppt(null);
-        setPreviewInvoice(res.invoice);
-        loadAgenda();
-      }
-    } catch (err) {
-      setCheckoutError(err.message || 'No se pudo procesar el cobro.');
+      await apiFetch(`/api/appointments/${quickPayAppt.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: 'completed',
+          paid: 1,
+          payment_method: paymentMethod
+        })
+      });
+      setQuickPayAppt(null);
+      loadAgenda();
     } finally {
-      setSubmittingCheckout(false);
+      setSubmittingQuickPay(false);
     }
   }
 
@@ -252,17 +219,27 @@ export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDat
                                     <CheckCircle2 size={13} /> Listo
                                   </button>
                                 ) : (
-                                  <button className="btn btn-primary btn-sm" title="Facturar o cobrar cita" onClick={() => openCheckout(appt)}>
-                                    <Receipt size={13} /> Facturar
-                                  </button>
+                                  <>
+                                    <button className="btn btn-primary btn-sm" title="Ir al módulo de Facturación con esta cita" onClick={() => onGoToInvoice?.(appt)}>
+                                      <Receipt size={13} /> Facturar
+                                    </button>
+                                    <button className="btn btn-secondary btn-sm" title="Cobro rápido sin factura" onClick={() => openQuickPay(appt)}>
+                                      <Zap size={13} /> Cobro rápido
+                                    </button>
+                                  </>
                                 )}
                               </>
                             )}
 
                             {appt.status === 'completed' && appt.paid === 0 && user.role !== 'stylist' && (
-                              <button className="btn btn-primary btn-sm" title="Facturar o registrar pago" onClick={() => openCheckout(appt)}>
-                                <Receipt size={13} /> Facturar
-                              </button>
+                              <>
+                                <button className="btn btn-primary btn-sm" title="Ir al módulo de Facturación con esta cita" onClick={() => onGoToInvoice?.(appt)}>
+                                  <Receipt size={13} /> Facturar
+                                </button>
+                                <button className="btn btn-secondary btn-sm" title="Cobro rápido sin factura" onClick={() => openQuickPay(appt)}>
+                                  <Zap size={13} /> Cobro rápido
+                                </button>
+                              </>
                             )}
 
                             {appt.paid === 1 && (
@@ -316,183 +293,42 @@ export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDat
         </div>
       )}
 
-      {/* Unified Checkout / Invoice Modal */}
-      {checkoutAppt && (
-        <div className="modal-backdrop" onClick={() => setCheckoutAppt(null)}>
-          <div className="modal-sheet" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
-            <h2 style={{ margin: '0 0 4px', fontSize: 20 }}>Procesar Cobro</h2>
-            <p style={{ margin: '0 0 14px', color: 'var(--text-secondary)', fontSize: 14 }}>
-              Cliente: <strong>{checkoutAppt.client_name}</strong>
+      {/* Quick Pay Modal (sin factura) */}
+      {quickPayAppt && (
+        <div className="modal-backdrop" onClick={() => setQuickPayAppt(null)}>
+          <div className="modal-sheet" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>Cobro Rápido (sin factura)</h2>
+            <p style={{ margin: '0 0 16px', color: 'var(--text-secondary)', fontSize: 14 }}>
+              Cliente: <strong>{quickPayAppt.client_name}</strong>
             </p>
-
-            {/* Mode switcher */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 6,
-              padding: 4,
-              background: 'var(--bg-page)',
-              borderRadius: 12,
-              marginBottom: 16
-            }}>
-              <button
-                type="button"
-                className={`btn btn-sm ${checkoutMode === 'invoice' ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ justifyContent: 'center', border: 'none' }}
-                onClick={() => { setCheckoutMode('invoice'); setCheckoutError(''); }}
-              >
-                <Receipt size={14} /> Emitir Factura
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${checkoutMode === 'quick' ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ justifyContent: 'center', border: 'none' }}
-                onClick={() => { setCheckoutMode('quick'); setCheckoutError(''); }}
-              >
-                <Zap size={14} /> Cobro Rápido
-              </button>
-            </div>
-
-            {checkoutError && (
-              <div style={{
-                marginBottom: 14,
-                padding: '10px 12px',
-                borderRadius: 10,
-                background: 'rgba(255,59,48,0.1)',
-                color: 'var(--red)',
-                fontSize: 13,
-                fontWeight: 500
-              }}>
-                {checkoutError}
+            <div style={{ background: 'var(--bg-page)', padding: 14, borderRadius: 14, marginBottom: 16 }}>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{formatUsd(quickPayAppt.total_usd)}</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--accent)' }}>
+                {formatVes(quickPayAppt.total_usd, bcvRate)} (Tasa BCV: Bs. {Number(bcvRate).toFixed(2)})
               </div>
-            )}
-
-            <form onSubmit={handleCheckout} style={{ display: 'grid', gap: 14 }}>
-              {checkoutMode === 'invoice' ? (
-                <>
-                  <div>
-                    <label className="field-label">Cédula o RIF del Adquirente * (Obligatorio SENIAT)</label>
-                    <input
-                      className="apple-input"
-                      placeholder="Ej. V-12345678 o J-12345678-9"
-                      value={clientDoc}
-                      onChange={(e) => setClientDoc(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                    <div>
-                      <label className="field-label">Condición de pago</label>
-                      <select
-                        className="apple-select"
-                        value={paymentCondition}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPaymentCondition(val);
-                          setInvoiceStatus(val === 'Crédito' ? 'pending' : 'paid');
-                        }}
-                      >
-                        <option value="Contado">Contado</option>
-                        <option value="Crédito">Crédito</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="field-label">Método de pago</label>
-                      <select className="apple-select" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                        {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="field-label">Estatus de la factura</label>
-                    <select className="apple-select" value={invoiceStatus} onChange={(e) => setInvoiceStatus(e.target.value)}>
-                      <option value="paid">Pagada (pago recibido / verificado)</option>
-                      <option value="pending">Pendiente (por cobrar / por confirmar)</option>
-                    </select>
-                  </div>
-
-                  {(() => {
-                    const base = Number(checkoutAppt.total_usd || 0);
-                    const ivaRate = Number(fiscal.fiscal_iva_rate ?? 16);
-                    const iva = Number(((base * ivaRate) / 100).toFixed(2));
-                    const preIgtf = base + iva;
-                    const igtf = isForeignCurrency(paymentMethod) ? Number(((preIgtf * 3) / 100).toFixed(2)) : 0;
-                    const total = Number((preIgtf + igtf).toFixed(2));
-                    const totalBs = Number((total * Number(bcvRate || 0)).toFixed(2));
-                    return (
-                      <div style={{ background: 'var(--bg-page)', padding: '12px 14px', borderRadius: 14, fontSize: 13, display: 'grid', gap: 4, fontVariantNumeric: 'tabular-nums' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>Base Imponible:</span>
-                          <span>{formatUsd(base)}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                          <span>IVA ({ivaRate}%):</span>
-                          <span>{formatUsd(iva)}</span>
-                        </div>
-                        {igtf > 0 && (
-                          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span>IGTF (3% Divisas):</span>
-                            <span>{formatUsd(igtf)}</span>
-                          </div>
-                        )}
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 15, paddingTop: 4, borderTop: '1px dashed var(--border)' }}>
-                          <span>Total a Facturar:</span>
-                          <span>{formatUsd(total)}</span>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600, color: 'var(--accent)' }}>
-                          <span>En Bolívares (Tasa BCV: Bs. {Number(bcvRate || 0).toFixed(2)}):</span>
-                          <span>{formatVesDirect(totalBs)}</span>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </>
-              ) : (
-                <>
-                  <div style={{ background: 'var(--bg-page)', padding: 14, borderRadius: 14 }}>
-                    <div style={{ fontSize: 22, fontWeight: 700 }}>{formatUsd(checkoutAppt.total_usd)}</div>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--accent)' }}>
-                      {formatVes(checkoutAppt.total_usd, bcvRate)} (Tasa BCV: Bs. {Number(bcvRate).toFixed(2)})
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-                      Marca la cita como pagada sin emitir factura fiscal (podrás facturarla luego si es necesario).
-                    </div>
-                  </div>
-                  <div>
-                    <label className="field-label">Método de pago</label>
-                    <select className="apple-select" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                      {PAYMENT_METHODS.map((m) => (
-                        <option key={m} value={m}>{m}</option>
-                      ))}
-                    </select>
-                  </div>
-                </>
-              )}
-
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+                Marca la cita como pagada al instante sin emitir factura fiscal (podrás facturarla luego desde Facturación).
+              </div>
+            </div>
+            <form onSubmit={handleQuickPay} style={{ display: 'grid', gap: 14 }}>
+              <div>
+                <label className="field-label">Método de pago</label>
+                <select className="apple-select" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+                  {PAYMENT_METHODS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setCheckoutAppt(null)}>Cancelar</button>
-                <button type="submit" className="btn btn-primary" disabled={submittingCheckout}>
-                  {submittingCheckout
-                    ? 'Procesando...'
-                    : checkoutMode === 'invoice'
-                      ? 'Emitir Factura y Cobrar'
-                      : 'Confirmar Cobro Rápido'}
+                <button type="button" className="btn btn-secondary" onClick={() => setQuickPayAppt(null)}>Cancelar</button>
+                <button type="submit" className="btn btn-primary" disabled={submittingQuickPay}>
+                  {submittingQuickPay ? 'Procesando...' : 'Confirmar Cobro Rápido'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-
-      {/* Invoice Preview after issuing from Agenda */}
-      <InvoicePreviewModal
-        invoice={previewInvoice}
-        fiscal={fiscal}
-        user={user}
-        onClose={() => setPreviewInvoice(null)}
-      />
 
       {/* Stylist Note Modal */}
       {noteAppt && (
