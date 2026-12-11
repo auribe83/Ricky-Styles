@@ -53,6 +53,7 @@ export default function NewAppointmentModal({ isOpen, onClose, onCreated, bcvRat
       setStylists(stData.stylists || []);
       setServices(svData.services || []);
       if (editingAppointment) {
+        setClientQuery('');
         setSelectedClientId(String(editingAppointment.client_id));
         setCreatingClient(false);
         setStylistId(String(editingAppointment.stylist_id));
@@ -62,7 +63,18 @@ export default function NewAppointmentModal({ isOpen, onClose, onCreated, bcvRat
         setBookingSource(editingAppointment.booking_source || 'Llamada telefónica');
         setNotes(editingAppointment.notes || '');
       } else {
-        if (stData.stylists?.length > 0 && !stylistId) {
+        setClientQuery('');
+        setSelectedClientId('');
+        setCreatingClient(false);
+        setNewClientName('');
+        setNewClientPhone('');
+        setNewClientDoc('');
+        setNewClientNotes('');
+        setStartTime('09:00');
+        setSelectedServiceIds([]);
+        setBookingSource('Llamada telefónica');
+        setNotes('');
+        if (stData.stylists?.length > 0) {
           setStylistId(String(stData.stylists[0].id));
         }
         if (prefillClient) {
