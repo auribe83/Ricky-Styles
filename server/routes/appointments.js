@@ -66,10 +66,12 @@ router.get('/', requireAuth, async (req, res) => {
   const rows = await queryAll(
     `SELECT a.*,
             c.name AS client_name, c.phone AS client_phone, c.doc_id AS client_doc, c.notes AS client_notes,
-            u.name AS stylist_name, u.color AS stylist_color
+            u.name AS stylist_name, u.color AS stylist_color,
+            inv.id AS invoice_id, inv.invoice_number, inv.status AS invoice_status
      FROM appointments a
      JOIN clients c ON c.id = a.client_id
      JOIN users u ON u.id = a.stylist_id
+     LEFT JOIN invoices inv ON inv.appointment_id = a.id AND COALESCE(inv.status, 'paid') != 'cancelled'
      ${where}
      ORDER BY a.date ASC, a.start_time ASC`,
     params

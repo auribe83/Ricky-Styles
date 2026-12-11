@@ -1,15 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Receipt, Plus, Printer, Search, X, Settings, CheckCircle2, Ban } from 'lucide-react';
+import { Receipt, Plus, Search, X, Settings, CheckCircle2, Ban } from 'lucide-react';
 import { apiFetch, formatUsd, formatVesDirect, formatTime12h } from '../api';
-
-const PAYMENT_METHODS = ['Efectivo $', 'Efectivo Bs.', 'Pago Móvil', 'Punto de Venta', 'Zelle / Transferencia'];
-const isForeignCurrency = (method) => method === 'Efectivo $' || method === 'Zelle / Transferencia';
-
-const INVOICE_STATUS_META = {
-  paid: { label: 'Pagada', badgeClass: 'badge-completed' },
-  pending: { label: 'Pendiente', badgeClass: 'badge-pending' },
-  cancelled: { label: 'Anulada', badgeClass: 'badge-cancelled' }
-};
+import InvoicePreviewModal, { PAYMENT_METHODS, isForeignCurrency, INVOICE_STATUS_META } from './InvoicePreviewModal';
 
 export default function InvoicesView({ user, bcvRate }) {
   const [invoices, setInvoices] = useState([]);
@@ -389,134 +381,13 @@ export default function InvoicesView({ user, bcvRate }) {
       )}
 
       {/* SENIAT SNAT/2026/00093 Invoice Preview */}
-      {previewInvoice && (
-        <div className="modal-backdrop" onClick={() => setPreviewInvoice(null)}>
-          <div className="modal-sheet" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1.5px solid var(--text-primary)', paddingBottom: 12, marginBottom: 12 }}>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 18 }}>{fiscal.fiscal_name || 'Ricky Styles C.A.'}</div>
-                <div style={{ fontSize: 12.5 }}><strong>RIF:</strong> {fiscal.fiscal_rif || 'J-00000000-0'}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{fiscal.fiscal_address}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Tel: {fiscal.fiscal_phone}</div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontWeight: 800, fontSize: 18, color: 'var(--accent)', letterSpacing: '0.04em' }}>FACTURA</div>
-                <div style={{ fontSize: 13 }}><strong>N°:</strong> {previewInvoice.invoice_number}</div>
-                <div style={{ fontSize: 12.5 }}><strong>N° Control:</strong> {previewInvoice.control_number}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Fecha: {previewInvoice.issued_date}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Hora: {previewInvoice.issued_time}
-                </div>
-                <div style={{ marginTop: 4 }}>
-                  <span className={`badge ${(INVOICE_STATUS_META[previewInvoice.status || 'paid'] || INVOICE_STATUS_META.paid).badgeClass}`}>
-                    {(INVOICE_STATUS_META[previewInvoice.status || 'paid'] || INVOICE_STATUS_META.paid).label}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {previewInvoice.status === 'cancelled' && (
-              <div style={{
-                marginBottom: 12,
-                padding: '8px 12px',
-                borderRadius: 10,
-                background: 'rgba(255,59,48,0.1)',
-                color: 'var(--red)',
-                fontWeight: 700,
-                fontSize: 13,
-                textAlign: 'center',
-                letterSpacing: '0.04em'
-              }}>
-                DOCUMENTO ANULADO
-              </div>
-            )}
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 13, marginBottom: 14, background: 'var(--bg-page)', padding: 10, borderRadius: 10 }}>
-              <div><strong>Adquirente:</strong> {previewInvoice.client_name}</div>
-              <div><strong>Cédula / RIF:</strong> {previewInvoice.client_doc}</div>
-              <div><strong>Teléfono:</strong> {previewInvoice.client_phone}</div>
-              <div><strong>Condición:</strong> {previewInvoice.payment_condition || 'Contado'} ({previewInvoice.payment_method})</div>
-            </div>
-
-            <table className="apple-table" style={{ fontSize: 12.5, marginBottom: 12 }}>
-              <thead>
-                <tr>
-                  <th>Cód.</th>
-                  <th>Descripción</th>
-                  <th>Cant.</th>
-                  <th style={{ textAlign: 'right' }}>Monto $</th>
-                  <th style={{ textAlign: 'right' }}>Monto Bs.</th>
-                </tr>
-              </thead>
-              <tbody>
-                {previewInvoice.services?.map((s, idx) => (
-                  <tr key={idx}>
-                    <td>SRV-{String(s.service_id || idx + 1).padStart(3, '0')}</td>
-                    <td>
-                      {s.service_name} {Number(previewInvoice.iva_rate) === 0 ? '(E)' : ''}
-                    </td>
-                    <td>1</td>
-                    <td style={{ textAlign: 'right' }}>{formatUsd(s.price_usd)}</td>
-                    <td style={{ textAlign: 'right' }}>{formatVesDirect(Number(s.price_usd) * Number(previewInvoice.bcv_rate))}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, display: 'grid', gap: 5, fontSize: 13 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Base Imponible:</span>
-                <span>{formatUsd(previewInvoice.subtotal_usd)} / {formatVesDirect(previewInvoice.subtotal_ves)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>IVA ({previewInvoice.iva_rate ?? 16}%):</span>
-                <span>{formatUsd(previewInvoice.iva_usd)} / {formatVesDirect(previewInvoice.iva_ves)}</span>
-              </div>
-              {Number(previewInvoice.igtf_usd) > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>IGTF ({previewInvoice.igtf_rate ?? 3}%):</span>
-                  <span>{formatUsd(previewInvoice.igtf_usd)} / {formatVesDirect(previewInvoice.igtf_ves)}</span>
-                </div>
-              )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 15, paddingTop: 4, borderTop: '1px dashed var(--border)' }}>
-                <span>TOTAL A PAGAR:</span>
-                <span>{formatUsd(previewInvoice.total_usd)}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 15, color: 'var(--accent)' }}>
-                <span>Equivalente en Bolívares (Tasa BCV: Bs. {Number(previewInvoice.bcv_rate).toFixed(4)}):</span>
-                <span>{formatVesDirect(previewInvoice.total_ves)}</span>
-              </div>
-            </div>
-
-            <div style={{ marginTop: 12, fontSize: 11, color: 'var(--text-tertiary)', textAlign: 'center' }}>
-              {fiscal.fiscal_legend || 'Documento digital emitido conforme a la Providencia SNAT/2026/00093 (SENIAT)'}
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', gap: 8 }}>
-                {previewInvoice.status === 'pending' && (
-                  <button className="btn btn-primary btn-sm" onClick={() => handleChangeStatus(previewInvoice, 'paid')}>
-                    <CheckCircle2 size={14} /> Marcar Pagada
-                  </button>
-                )}
-                {user?.role === 'admin' && previewInvoice.status !== 'cancelled' && (
-                  <button className="btn btn-danger btn-sm" onClick={() => handleChangeStatus(previewInvoice, 'cancelled')}>
-                    <Ban size={14} /> Anular Factura
-                  </button>
-                )}
-              </div>
-              <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
-                <button className="btn btn-secondary" onClick={() => setPreviewInvoice(null)}>Cerrar</button>
-                <button className="btn btn-primary" onClick={() => window.print()}>
-                  <Printer size={15} /> Imprimir / PDF
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <InvoicePreviewModal
+        invoice={previewInvoice}
+        fiscal={fiscal}
+        user={user}
+        onClose={() => setPreviewInvoice(null)}
+        onChangeStatus={handleChangeStatus}
+      />
     </div>
   );
 }
