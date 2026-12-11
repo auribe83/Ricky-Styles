@@ -359,8 +359,9 @@ export default function InvoicesView({ user, bcvRate }) {
                               key={a.id}
                               type="button"
                               onClick={() => {
+                                const searchedDoc = /\d{5,}/.test(apptSearch) ? apptSearch.trim().toUpperCase() : '';
                                 setSelectedApptId(String(a.id));
-                                setClientDoc(a.client_doc || '');
+                                setClientDoc(a.client_doc || searchedDoc || '');
                               }}
                               style={{
                                 textAlign: 'left',
