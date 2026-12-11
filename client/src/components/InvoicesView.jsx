@@ -37,7 +37,7 @@ export default function InvoicesView({ user, bcvRate }) {
         .map((i) => i.appointment_id)
     );
     const billable = (apptRes.appointments || []).filter(
-      (a) => a.status !== 'cancelled' && !invoicedIds.has(a.id)
+      (a) => a.status === 'completed' && !invoicedIds.has(a.id)
     );
     setPendingAppointments(billable);
   }, [query, statusFilter]);
@@ -340,11 +340,11 @@ export default function InvoicesView({ user, bcvRate }) {
 
                       {!hasFilter ? (
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)', padding: '6px 2px' }}>
-                          Escribe una cédula/cliente o elige un peluquero para buscar ({pendingAppointments.length} citas por facturar).
+                          Escribe una cédula/cliente o elige un peluquero para buscar ({pendingAppointments.length} citas completadas por facturar).
                         </div>
                       ) : filtered.length === 0 ? (
                         <div style={{ fontSize: 12.5, color: 'var(--text-tertiary)', padding: '10px 12px', background: 'var(--bg-page)', borderRadius: 10 }}>
-                          No se encontraron citas por facturar con ese criterio.
+                          No se encontraron citas completadas por facturar con ese criterio.
                         </div>
                       ) : (
                         <div style={{
