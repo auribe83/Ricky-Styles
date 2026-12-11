@@ -295,7 +295,7 @@ export default function InvoicesView({ user, bcvRate }) {
 
                   const filtered = hasFilter
                     ? pendingAppointments.filter((a) => {
-                        if (apptStylistFilter && a.stylist_name !== apptStylistFilter) return false;
+                        if (apptStylistFilter && apptStylistFilter !== '__all__' && a.stylist_name !== apptStylistFilter) return false;
                         if (!qNorm) return true;
                         const doc = (a.client_doc || '').toLowerCase();
                         const docDigits = doc.replace(/[^a-z0-9]/g, '');
@@ -309,6 +309,7 @@ export default function InvoicesView({ user, bcvRate }) {
                         );
                       })
                     : [];
+                  const maxResults = apptStylistFilter === '__all__' ? filtered.length : 10;
 
                   return (
                     <div style={{ display: 'grid', gap: 8 }}>
@@ -329,7 +330,8 @@ export default function InvoicesView({ user, bcvRate }) {
                           value={apptStylistFilter}
                           onChange={(e) => setApptStylistFilter(e.target.value)}
                         >
-                          <option value="">Peluquero (todos)</option>
+                          <option value="">Peluquero...</option>
+                          <option value="__all__">Todos</option>
                           {stylistsInPending.map((name) => (
                             <option key={name} value={name}>{name}</option>
                           ))}
@@ -354,7 +356,7 @@ export default function InvoicesView({ user, bcvRate }) {
                           background: 'var(--bg-page)',
                           borderRadius: 12
                         }}>
-                          {filtered.slice(0, 10).map((a) => (
+                          {filtered.slice(0, maxResults).map((a) => (
                             <button
                               key={a.id}
                               type="button"
@@ -389,9 +391,9 @@ export default function InvoicesView({ user, bcvRate }) {
                               </div>
                             </button>
                           ))}
-                          {filtered.length > 10 && (
+                          {filtered.length > maxResults && (
                             <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', textAlign: 'center', padding: '4px 0' }}>
-                              Mostrando 10 de {filtered.length} resultados. Afina tu búsqueda.
+                              Mostrando {maxResults} de {filtered.length} resultados. Afina tu búsqueda.
                             </div>
                           )}
                         </div>
