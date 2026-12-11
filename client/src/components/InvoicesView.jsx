@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Receipt, Plus, Search, X, Settings, CheckCircle2, Ban } from 'lucide-react';
+import { Receipt, Plus, Printer, Search, X, Settings, CheckCircle2, Ban } from 'lucide-react';
 import { apiFetch, formatUsd, formatVesDirect, formatTime12h } from '../api';
 import InvoicePreviewModal, { PAYMENT_METHODS, isForeignCurrency, INVOICE_STATUS_META } from './InvoicePreviewModal';
 
