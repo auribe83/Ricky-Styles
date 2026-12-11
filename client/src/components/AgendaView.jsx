@@ -1,15 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Clock, CheckCircle2, Play, XCircle, Receipt, Zap, Plus, MessageSquare, Pencil } from 'lucide-react';
+import { Clock, CheckCircle2, Play, XCircle, Plus, MessageSquare, Pencil } from 'lucide-react';
 import { apiFetch, formatUsd, formatVes, formatTime12h, STATUS_LABELS } from '../api';
-import { PAYMENT_METHODS } from './InvoicePreviewModal';
 
-export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDate, onOpenNewModal, onEditAppointment, onGoToInvoice, refreshTrigger }) {
+export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDate, onOpenNewModal, onEditAppointment, refreshTrigger }) {
   const [appointments, setAppointments] = useState([]);
   const [stylists, setStylists] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [quickPayAppt, setQuickPayAppt] = useState(null);
-  const [paymentMethod, setPaymentMethod] = useState('Pago Móvil');
-  const [submittingQuickPay, setSubmittingQuickPay] = useState(false);
   const [stylistNoteDraft, setStylistNoteDraft] = useState('');
   const [noteAppt, setNoteAppt] = useState(null);
 
@@ -37,31 +33,6 @@ export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDat
       body: JSON.stringify({ status })
     });
     loadAgenda();
-  }
-
-  function openQuickPay(appt) {
-    setQuickPayAppt(appt);
-    setPaymentMethod('Pago Móvil');
-  }
-
-  async function handleQuickPay(e) {
-    e.preventDefault();
-    if (!quickPayAppt || submittingQuickPay) return;
-    setSubmittingQuickPay(true);
-    try {
-      await apiFetch(`/api/appointments/${quickPayAppt.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          status: 'completed',
-          paid: 1,
-          payment_method: paymentMethod
-        })
-      });
-      setQuickPayAppt(null);
-      loadAgenda();
-    } finally {
-      setSubmittingQuickPay(false);
-    }
   }
 
   async function handleSaveStylistNote(e) {
@@ -214,30 +185,8 @@ export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDat
                                     <Play size={13} />
                                   </button>
                                 )}
-                                {user.role === 'stylist' ? (
-                                  <button className="btn btn-primary btn-sm" title="Marcar completada" onClick={() => updateStatus(appt.id, 'completed')}>
-                                    <CheckCircle2 size={13} /> Listo
-                                  </button>
-                                ) : (
-                                  <>
-                                    <button className="btn btn-primary btn-sm" title="Ir al módulo de Facturación con esta cita" onClick={() => onGoToInvoice?.(appt)}>
-                                      <Receipt size={13} /> Facturar
-                                    </button>
-                                    <button className="btn btn-secondary btn-sm" title="Cobro rápido sin factura" onClick={() => openQuickPay(appt)}>
-                                      <Zap size={13} /> Cobro rápido
-                                    </button>
-                                  </>
-                                )}
-                              </>
-                            )}
-
-                            {appt.status === 'completed' && appt.paid === 0 && user.role !== 'stylist' && (
-                              <>
-                                <button className="btn btn-primary btn-sm" title="Ir al módulo de Facturación con esta cita" onClick={() => onGoToInvoice?.(appt)}>
-                                  <Receipt size={13} /> Facturar
-                                </button>
-                                <button className="btn btn-secondary btn-sm" title="Cobro rápido sin factura" onClick={() => openQuickPay(appt)}>
-                                  <Zap size={13} /> Cobro rápido
+                                <button className="btn btn-primary btn-sm" title="Marcar completada" onClick={() => updateStatus(appt.id, 'completed')}>
+                                  <CheckCircle2 size={13} /> Listo
                                 </button>
                               </>
                             )}
@@ -290,43 +239,6 @@ export default function AgendaView({ user, bcvRate, selectedDate, setSelectedDat
               </div>
             );
           })}
-        </div>
-      )}
-
-      {/* Quick Pay Modal (sin factura) */}
-      {quickPayAppt && (
-        <div className="modal-backdrop" onClick={() => setQuickPayAppt(null)}>
-          <div className="modal-sheet" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
-            <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>Cobro Rápido (sin factura)</h2>
-            <p style={{ margin: '0 0 16px', color: 'var(--text-secondary)', fontSize: 14 }}>
-              Cliente: <strong>{quickPayAppt.client_name}</strong>
-            </p>
-            <div style={{ background: 'var(--bg-page)', padding: 14, borderRadius: 14, marginBottom: 16 }}>
-              <div style={{ fontSize: 22, fontWeight: 700 }}>{formatUsd(quickPayAppt.total_usd)}</div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--accent)' }}>
-                {formatVes(quickPayAppt.total_usd, bcvRate)} (Tasa BCV: Bs. {Number(bcvRate).toFixed(2)})
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-                Marca la cita como pagada al instante sin emitir factura fiscal (podrás facturarla luego desde Facturación).
-              </div>
-            </div>
-            <form onSubmit={handleQuickPay} style={{ display: 'grid', gap: 14 }}>
-              <div>
-                <label className="field-label">Método de pago</label>
-                <select className="apple-select" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-                  {PAYMENT_METHODS.map((m) => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setQuickPayAppt(null)}>Cancelar</button>
-                <button type="submit" className="btn btn-primary" disabled={submittingQuickPay}>
-                  {submittingQuickPay ? 'Procesando...' : 'Confirmar Cobro Rápido'}
-                </button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
 

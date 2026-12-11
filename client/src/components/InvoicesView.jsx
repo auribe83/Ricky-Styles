@@ -3,7 +3,7 @@ import { Receipt, Plus, Printer, Search, X, Settings, CheckCircle2, Ban } from '
 import { apiFetch, formatUsd, formatVesDirect, formatTime12h } from '../api';
 import InvoicePreviewModal, { PAYMENT_METHODS, isForeignCurrency, INVOICE_STATUS_META } from './InvoicePreviewModal';
 
-export default function InvoicesView({ user, bcvRate, prefillAppointment, onClearPrefill }) {
+export default function InvoicesView({ user, bcvRate }) {
   const [invoices, setInvoices] = useState([]);
   const [fiscal, setFiscal] = useState({});
   const [pendingAppointments, setPendingAppointments] = useState([]);
@@ -44,20 +44,6 @@ export default function InvoicesView({ user, bcvRate, prefillAppointment, onClea
     const t = setTimeout(loadData, 180);
     return () => clearTimeout(t);
   }, [loadData]);
-
-  useEffect(() => {
-    if (!prefillAppointment) return;
-    setSelectedApptId(String(prefillAppointment.id));
-    setClientDoc(prefillAppointment.client_doc || '');
-    setPaymentCondition('Contado');
-    setInvoiceStatus('paid');
-    setError('');
-    setPendingAppointments((prev) =>
-      prev.some((a) => a.id === prefillAppointment.id) ? prev : [prefillAppointment, ...prev]
-    );
-    setShowNew(true);
-    onClearPrefill?.();
-  }, [prefillAppointment, onClearPrefill]);
 
   async function handleCreateInvoice(e) {
     e.preventDefault();
