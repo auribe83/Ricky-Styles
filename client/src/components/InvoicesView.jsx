@@ -13,6 +13,8 @@ export default function InvoicesView({ user, bcvRate }) {
   const [showFiscal, setShowFiscal] = useState(false);
   const [fiscalForm, setFiscalForm] = useState({});
   const [selectedApptId, setSelectedApptId] = useState('');
+  const [apptSearch, setApptSearch] = useState('');
+  const [apptStylistFilter, setApptStylistFilter] = useState('');
   const [clientDoc, setClientDoc] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Pago Móvil');
   const [paymentCondition, setPaymentCondition] = useState('Contado');
@@ -48,6 +50,10 @@ export default function InvoicesView({ user, bcvRate }) {
   async function handleCreateInvoice(e) {
     e.preventDefault();
     setError('');
+    if (!selectedApptId) {
+      setError('Busca y selecciona una cita para facturar.');
+      return;
+    }
     try {
       const res = await apiFetch('/api/invoices', {
         method: 'POST',
@@ -61,6 +67,8 @@ export default function InvoicesView({ user, bcvRate }) {
       });
       setShowNew(false);
       setSelectedApptId('');
+      setApptSearch('');
+      setApptStylistFilter('');
       setClientDoc('');
       setPaymentCondition('Contado');
       setInvoiceStatus('paid');
@@ -117,7 +125,17 @@ export default function InvoicesView({ user, bcvRate }) {
               Datos Fiscales
             </button>
           )}
-          <button className="btn btn-primary" onClick={() => setShowNew(true)}>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              setSelectedApptId('');
+              setApptSearch('');
+              setApptStylistFilter('');
+              setClientDoc('');
+              setError('');
+              setShowNew(true);
+            }}
+          >
             <Plus size={16} />
             Emitir Factura
           </button>
@@ -230,25 +248,156 @@ export default function InvoicesView({ user, bcvRate }) {
             </div>
             <form onSubmit={handleCreateInvoice} style={{ display: 'grid', gap: 14 }}>
               <div>
-                <label className="field-label">Selecciona la cita *</label>
-                <select
-                  className="apple-select"
-                  value={selectedApptId}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSelectedApptId(val);
-                    const found = pendingAppointments.find((a) => String(a.id) === val);
-                    setClientDoc(found?.client_doc || '');
-                  }}
-                  required
-                >
-                  <option value="">-- Citas por facturar ({pendingAppointments.length}) --</option>
-                  {pendingAppointments.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.date} {formatTime12h(a.start_time)} • {a.client_name} {a.client_doc ? `(${a.client_doc})` : ''} — Base: {formatUsd(a.total_usd)}
-                    </option>
-                  ))}
-                </select>
+                <label className="field-label">Buscar cita por Cédula/RIF, cliente o peluquero *</label>
+                {(() => {
+                  const selectedAppt = pendingAppointments.find((a) => String(a.id) === selectedApptId);
+                  if (selectedAppt) {
+                    return (
+                      <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 10,
+                        padding: '10px 12px',
+                        borderRadius: 12,
+                        background: 'var(--bg-page)',
+                        border: '1px solid var(--accent)'
+                      }}>
+                        <div style={{ fontSize: 13 }}>
+                          <div style={{ fontWeight: 700 }}>
+                            {selectedAppt.client_name} {selectedAppt.client_doc ? `(${selectedAppt.client_doc})` : ''}
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                            {selectedAppt.date} {formatTime12h(selectedAppt.start_time)} • Peluquero: {selectedAppt.stylist_name} • Base: {formatUsd(selectedAppt.total_usd)}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setSelectedApptId('');
+                            setClientDoc('');
+                          }}
+                        >
+                          Cambiar
+                        </button>
+                      </div>
+                    );
+                  }
+
+                  const stylistsInPending = Array.from(
+                    new Set(pendingAppointments.map((a) => a.stylist_name).filter(Boolean))
+                  ).sort((a, b) => a.localeCompare(b));
+
+                  const qNorm = apptSearch.trim().toLowerCase();
+                  const qDigits = qNorm.replace(/[^a-z0-9]/g, '');
+                  const hasFilter = qNorm.length > 0 || apptStylistFilter !== '';
+
+                  const filtered = hasFilter
+                    ? pendingAppointments.filter((a) => {
+                        if (apptStylistFilter && a.stylist_name !== apptStylistFilter) return false;
+                        if (!qNorm) return true;
+                        const doc = (a.client_doc || '').toLowerCase();
+                        const docDigits = doc.replace(/[^a-z0-9]/g, '');
+                        const name = (a.client_name || '').toLowerCase();
+                        const stylist = (a.stylist_name || '').toLowerCase();
+                        return (
+                          doc.includes(qNorm) ||
+                          (qDigits && docDigits.includes(qDigits)) ||
+                          name.includes(qNorm) ||
+                          stylist.includes(qNorm)
+                        );
+                      })
+                    : [];
+
+                  return (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 8 }}>
+                        <div style={{ position: 'relative' }}>
+                          <Search size={15} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--text-tertiary)' }} />
+                          <input
+                            className="apple-input"
+                            style={{ paddingLeft: 36 }}
+                            placeholder="Cédula, RIF o cliente..."
+                            value={apptSearch}
+                            onChange={(e) => setApptSearch(e.target.value)}
+                            autoFocus
+                          />
+                        </div>
+                        <select
+                          className="apple-select"
+                          value={apptStylistFilter}
+                          onChange={(e) => setApptStylistFilter(e.target.value)}
+                        >
+                          <option value="">Peluquero (todos)</option>
+                          {stylistsInPending.map((name) => (
+                            <option key={name} value={name}>{name}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {!hasFilter ? (
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', padding: '6px 2px' }}>
+                          Escribe una cédula/cliente o elige un peluquero para buscar ({pendingAppointments.length} citas por facturar).
+                        </div>
+                      ) : filtered.length === 0 ? (
+                        <div style={{ fontSize: 12.5, color: 'var(--text-tertiary)', padding: '10px 12px', background: 'var(--bg-page)', borderRadius: 10 }}>
+                          No se encontraron citas por facturar con ese criterio.
+                        </div>
+                      ) : (
+                        <div style={{
+                          display: 'grid',
+                          gap: 6,
+                          maxHeight: 190,
+                          overflowY: 'auto',
+                          padding: 4,
+                          background: 'var(--bg-page)',
+                          borderRadius: 12
+                        }}>
+                          {filtered.slice(0, 10).map((a) => (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedApptId(String(a.id));
+                                setClientDoc(a.client_doc || '');
+                              }}
+                              style={{
+                                textAlign: 'left',
+                                padding: '8px 10px',
+                                borderRadius: 10,
+                                border: '1px solid var(--border)',
+                                background: 'var(--bg-card, #fff)',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 8
+                              }}
+                            >
+                              <div>
+                                <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)' }}>
+                                  {a.client_name} {a.client_doc ? `(${a.client_doc})` : ''}
+                                </div>
+                                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                                  {a.date} {formatTime12h(a.start_time)} • {a.stylist_name}
+                                </div>
+                              </div>
+                              <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--accent)', whiteSpace: 'nowrap' }}>
+                                {formatUsd(a.total_usd)}
+                              </div>
+                            </button>
+                          ))}
+                          {filtered.length > 10 && (
+                            <div style={{ fontSize: 11.5, color: 'var(--text-tertiary)', textAlign: 'center', padding: '4px 0' }}>
+                              Mostrando 10 de {filtered.length} resultados. Afina tu búsqueda.
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
               <div>
                 <label className="field-label">Cédula o RIF del Adquirente * (Obligatorio SENIAT)</label>
